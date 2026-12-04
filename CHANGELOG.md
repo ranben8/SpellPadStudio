@@ -1,3 +1,24 @@
+# SpellPad Studio 1.6.5
+
+Chat commands to show and hide the SpellPad, as asked for in the CurseForge comments.
+
+## New
+
+- **Show and hide commands.** `/spellpad show`, `/spellpad hide` and `/spellpad toggle` show or hide the SpellPad (`/sps` works too). Plain `/spellpad` still opens and closes the main window. The game doesn't allow showing or hiding the SpellPad in combat.
+- **The setup guide shows what the SpellPad button does.** A new last step lets you show and hide the SpellPad with a copy of the Workshop's SpellPad button, while the real one glows. In step 2, Show SpellPad now turns into Hide SpellPad.
+
+## Changes
+
+- **A SpellPad you hide stays hidden.** With `Always show SpellPad` on, it used to come back after every loading screen, and after each fight with `Hide SpellPad in combat` on. Now it stays hidden until you show it again, log in or reload.
+- `/spellpad toggle` used to open or close the main window; use `/spellpad` for that.
+
+## Known issues
+
+- An outfit card points at the outfit's place in your outfit list, so deleting or reordering outfits makes the card put on a different one. The game's own `/outfit` command works the same way.
+- With Num Lock on, Windows lets go of Shift before it sends a numpad digit or the decimal key, so `[mod:shift]` is never true on those keys. Such a card shows an orange note in its key tooltip. Turn Num Lock off, or use Ctrl or Alt, which work either way. The Num Lock card also switches Windows' Num Lock.
+- Importing a string into a numpad profile still warns about the string's own key conflicts, although the import gives every card a numpad key.
+- Forever has no mounts or dual specialization yet, so the Mounted context and the two Class Specializations entries are untested there.
+
 # SpellPad Studio 1.6.4
 
 A pad layout for MMO mice, and numpad cards in the order you would expect. Tested on WoW Forever.
