@@ -1412,7 +1412,7 @@ SDB.bridgeFrame:SetScript("OnEvent", function(self, event, arg1)
 
         -- a loading screen must not make unapplied edits live (the first entry of a session has no record, so it does apply)
         if SDB.ApplyBindings then SDB.ApplyBindings({ keepPending = true }) end
-        if SDB.db.matrixAlwaysShow and SDB.RefreshMatrixGrid then
+        if SDB.db.matrixAlwaysShow and not SDB.padHidden and SDB.RefreshMatrixGrid then
             local matFrame = _G["GalleonBridgeMatrixFrame"]
             if matFrame and not SDB.MatrixBlocked(true) then
                 matFrame:Show()
@@ -1459,7 +1459,7 @@ SDB.bridgeFrame:SetScript("OnEvent", function(self, event, arg1)
         if SDB.ApplyBindings then SDB.ApplyBindings((not SDB.applyQueued) and { keepPending = true } or nil) end
         -- Restore SpellPad if hidden for combat
         local matFrame = _G["GalleonBridgeMatrixFrame"]
-        if matFrame and SDB.db.matrixAlwaysShow and SDB.db.matrixHideCombat then
+        if matFrame and SDB.db.matrixAlwaysShow and SDB.db.matrixHideCombat and not SDB.padHidden then
             matFrame:Show()
             if SDB.RefreshMatrixGrid then SDB.RefreshMatrixGrid() end
         end
@@ -1546,6 +1546,12 @@ local function HandleSlash(msg)
         SDB.Help.ResetWindows()
         return
     end
+    if early == "show" or early == "hide" or early == "toggle" then
+        local want -- nil = switch
+        if early ~= "toggle" then want = early == "show" end
+        SDB.ToggleSpellPad(want) -- WindowToggle.lua
+        return
+    end
     local wordReport = WORD_REPORTS[early]
     local report = wordReport and wordReport[2]()
     if report then
@@ -1614,8 +1620,8 @@ local function HandleSlash(msg)
         return
     end
     local cmd = string.lower(strtrim(msg or ""))
-    -- plain /sps (or toggle) builds the window through SDB.ToggleMainWindow, which refuses that in combat
-    if SDB.BuildUI and cmd ~= "" and cmd ~= "toggle" and not InCombatLockdown() then SDB.BuildUI() end
+    -- plain /sps builds the window through SDB.ToggleMainWindow, which refuses that in combat
+    if SDB.BuildUI and cmd ~= "" and not InCombatLockdown() then SDB.BuildUI() end
     if cmd == "templates" and SDB.Templates then
         SDB.Templates.ReportUnresolved()
         return
@@ -1654,7 +1660,7 @@ local function HandleSlash(msg)
         return
     end
     -- any other word is not a command we know: show the list instead of toggling the window
-    if cmd ~= "" and cmd ~= "toggle" and SDB.Help then
+    if cmd ~= "" and SDB.Help then
         SDB.Help.Show(strtrim(msg or ""))
         return
     end

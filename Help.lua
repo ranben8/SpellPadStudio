@@ -21,6 +21,9 @@ local WINDOW_NAMES = {
 -- One place for the command list: { command, what it does }
 H.COMMANDS = {
     { "", "open or close the main window" },
+    { "toggle", "show or hide the SpellPad" },
+    { "show", "show the SpellPad" },
+    { "hide", "hide the SpellPad" },
     { "help", "show this list" },
     { "setup", "open the setup guide (connects your keypad step by step)" },
     { "reset", "move every window back to its default place (SpellPad stays where it is)" },

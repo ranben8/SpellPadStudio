@@ -10,7 +10,8 @@ local addonName, SDB = ...
 --      keyboard capture that says exactly what it sends, and a wrong prefix can be fixed with one click;
 --   4. a spell on card 1 (or the card the user picks): the main window and the Spell Browser open, and the guide makes
 --      the change live by itself as soon as the card holds something;
---   5. pressing that card's button, then a finish screen.
+--   5. pressing that card's button;
+--   6. showing and hiding the real SpellPad with the Workshop button (which glows meanwhile), then a finish screen.
 -- The finish screen can open one more screen: pick two buttons (by clicking the demo pad or pressing the keypad button)
 -- for !PAGE Forward and !PAGE Backward, then add a page with a demo + button. Only blank cards are ever used.
 -- Each step is one action, and the tests move on by themselves because the addon sees every key arrive (the secure card
@@ -40,7 +41,8 @@ local Chat = SDB.Chat
 SDB.Setup = SDB.Setup or {}
 local G = SDB.Setup
 G.FRAME_NAME = "GalleonSetupGuideFrame"
-G.STEPS = 5
+G.STEPS = 6
+local PAD_STEP = G.STEPS        -- show or hide the SpellPad
 local FINISH = G.STEPS + 1
 local PG = FINISH + 1           -- the optional page-buttons screen, reached from the finish screen
 
@@ -497,7 +499,54 @@ local function EnterCardStep()
     OpenBrowser()
 end
 
--- The first time the guide reaches its finish screen on this account, every page shares the prefix page 1 ended with
+local function PadShown()
+    local m = _G["GalleonBridgeMatrixFrame"]
+    return m and m:IsShown() and true or false
+end
+
+-- The SpellPad opens at the lower left of the main window, where the Arsenal would cover it
+local function CloseArsenal()
+    if not BrowserShown() then return end
+    local br = _G["GalleonSpellBrowserFrame"]
+    if SDB.Dock and SDB.Dock.HideAlone then SDB.Dock.HideAlone(br) else br:Hide() end
+end
+
+-- Step 6: the main window is open, so its Workshop button can be seen
+local function EnterPadStep()
+    if InCombat() then return end
+    if SDB.OpenMainWindow then SDB.OpenMainWindow() end
+    CloseArsenal()
+end
+
+-- The guide's own button presses the Workshop's SpellPad button, so both do exactly the same
+function G.ClickSpellPad()
+    if InCombat() then return end
+    CloseArsenal()
+    local btn = SDB.configWindow and SDB.configWindow.matrixDropBtn
+    if btn then btn:Click() else SDB.ToggleSpellPad() end
+    G.Refresh()
+end
+
+-- A pulsing gold wash on a button
+local function GlowButton(btn, on)
+    if not btn then return end
+    if on and not btn.guideGlow then
+        local t = btn:CreateTexture(nil, "OVERLAY")
+        t:SetColorTexture(1.0, 0.82, 0.0, 0.35)
+        t:SetPoint("TOPLEFT", 4, -4)
+        t:SetPoint("BOTTOMRIGHT", -4, 4)
+        t:SetBlendMode("ADD")
+        if SDB.Motion then SDB.Motion.Pulse(t, 0.2) end
+        btn.guideGlow = t
+    end
+    if btn.guideGlow then btn.guideGlow:SetShown(on) end
+end
+
+function G.GlowWorkshop(on)
+    GlowButton(SDB.configWindow and SDB.configWindow.matrixDropBtn, on)
+end
+
+-- The first time the guide gets past the card test on this account, every page shares the prefix page 1 ended with
 -- (Global prefix mode, see SDB.AdoptGlobalPrefix). Later runs, and a profile that is already in Global mode, are left alone.
 local function OnFirstCompletion()
     if not GalleonBridgeDB or GalleonBridgeDB.setupDone then return end
@@ -516,7 +565,7 @@ end
 
 local function GoTo(step)
     if SDB.listeningCapture and SDB.CancelKeyCapture then SDB.CancelKeyCapture("closed") end
-    if step == FINISH then OnFirstCompletion() end
+    if step >= PAD_STEP then OnFirstCompletion() end -- the keypad works by now, even if the guide is closed before its end
     st.capturing = false
     st.step = step
     st.note = ""
@@ -528,6 +577,8 @@ local function GoTo(step)
     elseif step == 5 then
         st.lit = {}
         st.fired = false
+    elseif step == PAD_STEP then
+        EnterPadStep()
     elseif step == PG then
         st.pg, st.pgSlots, st.repick, st.repickSlot = 1, {}, nil, nil
         MakePageOneActive()
@@ -845,9 +896,9 @@ function G.OnKey(page, slot)
             st.lit = { [slot] = true }
             st.note = ""
             G.Refresh()
-            -- a moment to see the spot light up, then the finish screen
+            -- a moment to see the spot light up, then the next step
             C_Timer.After(1.2, function()
-                if st.step == 5 and st.fired and G.frame and G.frame:IsShown() then GoTo(FINISH) end
+                if st.step == 5 and st.fired and G.frame and G.frame:IsShown() then GoTo(PAD_STEP) end
             end)
         else
             st.note = "That was card " .. slot .. (page ~= 1 and (" on page " .. page) or "") .. " (" .. G.Human(key)
@@ -1158,7 +1209,7 @@ local function Build()
     s3.fix:SetPoint("TOPLEFT", s3.note, "BOTTOMLEFT", 0, -8)
     s3.fix:SetScript("OnClick", function() G.UsePrefix(st.fixPrefix) end)
 
-    -- step 4: a spell on a card; step 5: press its button; then the finish screen
+    -- step 4: a spell on a card; step 5: press its button; step 6: show or hide the SpellPad; then the finish screen
     local s4 = StepFrame(f)
     f.s4 = s4
     s4.note = Text(s4, "GameFontHighlightSmall", PAD_TOP - PAD_H - 10)
@@ -1167,6 +1218,21 @@ local function Build()
     f.s5 = s5
     s5.note = Text(s5, "GameFontHighlightSmall", PAD_TOP - PAD_H - 10)
     s5.note:SetSpacing(2)
+    -- the panel takes the demo pad's place
+    local s6 = StepFrame(f)
+    f["s" .. PAD_STEP] = s6
+    s6.panel = SDB.UI.Panel(s6, "inset")
+    s6.panel:SetPoint("TOPLEFT", s6, "TOPLEFT", 20, PAD_TOP)
+    s6.panel:SetSize(CW, PAD_H)
+    -- a twin of the Workshop's SpellPad button: same size and label, gold while the SpellPad is open, same glow
+    s6.toggle = SDB.UI.Button(s6.panel, "secondary", "SpellPad", 138, 22)
+    s6.toggle:SetPoint("CENTER", 0, 0)
+    GlowButton(s6.toggle, true)
+    s6.toggle:SetScript("OnClick", function() G.ClickSpellPad() end)
+    s6.note = Text(s6, "GameFontHighlightSmall", PAD_TOP - PAD_H - 10)
+    s6.note:SetSpacing(2)
+    s6.note:SetText("You can also right-click the minimap button or type /spellpad toggle.\n"
+        .. "Your keys work even while the SpellPad is hidden.")
     -- finish screen: an offer to bring over what the player already has in the game
     local fin = StepFrame(f)
     f["s" .. FINISH] = fin
@@ -1233,12 +1299,22 @@ local function Build()
     f.midBtn = SDB.UI.Button(f, "secondary", "Show SpellPad", 120, 26)
     f.midBtn:SetPoint("BOTTOM", 0, 14)
     f.midBtn:SetScript("OnClick", function()
-        if st.step == 2 then ShowSpellPad() elseif st.step == 4 then OpenBrowser() end
+        if st.step == 2 then
+            if PadShown() and SDB.db.matrixShowKeys then
+                SDB.ToggleSpellPad(false)
+                G.Refresh()
+            else
+                ShowSpellPad()
+            end
+        elseif st.step == 4 then OpenBrowser() end
     end)
     f.midBtn:HookScript("OnEnter", function(self)
         if st.step == 4 then
             SDB.Tip.Begin(self, "ANCHOR_TOP", "Arsenal", "control")
             SDB.Tip.Line("Opens the list of your spells and items beside the cards.")
+        elseif PadShown() and SDB.db.matrixShowKeys then
+            SDB.Tip.Begin(self, "ANCHOR_TOP", "Hide SpellPad", "control")
+            SDB.Tip.Line("Closes the SpellPad. Your keys keep working.")
         else
             SDB.Tip.Begin(self, "ANCHOR_TOP", "Show SpellPad", "control")
             SDB.Tip.Line("Opens the SpellPad with each button's key in its corner.")
@@ -1295,6 +1371,8 @@ local function Build()
         local paused = InCombat()
         if paused ~= f.pause:IsShown() then f.pause:SetShown(paused) end
         if st.step == 4 and not paused then G.WatchCard() end
+        -- the SpellPad can also be shown or hidden outside the guide: its buttons here follow
+        if (st.step == 2 or st.step == PAD_STEP) and PadShown() ~= st.padShown then G.Refresh() end
     end)
 
     f:SetScript("OnShow", function()
@@ -1313,6 +1391,7 @@ local function Build()
         if SDB.KeyTest and SDB.KeyTest.onKey == G.OnKey then SDB.KeyTest.onKey = nil end
         if SDB.listeningCapture and SDB.CancelKeyCapture then SDB.CancelKeyCapture("closed") end
         st.capturing = false
+        G.GlowWorkshop(false)
         GameTooltip:Hide()
     end)
     if SDB.Esc then SDB.Esc.Register(f) end
@@ -1357,7 +1436,9 @@ function G.Refresh()
     f.leftBtn:SetText(step == 1 and "Not Now" or "Back")
     f.leftBtn:SetShown(step ~= FINISH)
     f.nextBtn:SetEnabled(true)
-    f.pad:SetShown(step ~= FINISH)
+    f.pad:SetShown(step ~= FINISH and step ~= PAD_STEP)
+    st.padShown = PadShown()
+    G.GlowWorkshop(step == PAD_STEP)
     f.pad:ClearAllPoints()
     f.pad:SetPoint("TOPLEFT", f, "TOPLEFT", 20, PAD_TOP - (step == 1 and S1_DOWN or 0))
 
@@ -1442,9 +1523,8 @@ function G.Refresh()
         f.body:SetText("Your keypad's app turns a button press into a key press. The spots below are laid out like your keypad. Pick the app:")
         for _, chip in ipairs(s2.apps) do chip:SetSelected(chip.app == st.app) end
         s2.steps:SetText(AppSteps(st.app, first))
-        local m = _G["GalleonBridgeMatrixFrame"]
-        f.midBtn:SetText("Show SpellPad")
-        f.midBtn:SetShown(not (m and m:IsShown() and SDB.db.matrixShowKeys))
+        f.midBtn:SetText(st.padShown and SDB.db.matrixShowKeys and "Hide SpellPad" or "Show SpellPad")
+        f.midBtn:Show()
         DrawPad(f, keys, PreviewCols(), nil)
 
     elseif step == 3 then
@@ -1531,6 +1611,18 @@ function G.Refresh()
         end
         f.s5.note:SetText(note)
         DrawPad(f, keys, PreviewCols(), st.lit, slot)
+
+    elseif step == PAD_STEP then
+        local s6 = f["s" .. PAD_STEP]
+        f.head:SetText("Show or hide the SpellPad")
+        f.body:SetText("The SpellPad is your keypad on the screen. The glowing SpellPad button under Workshop in SpellPad Studio shows or hides it. Click it, or use the button below.")
+        if st.padShown then
+            s6.toggle:LockHighlight()
+            s6.toggle:SetText(GOLD .. "SpellPad|r")
+        else
+            s6.toggle:UnlockHighlight()
+            s6.toggle:SetText("SpellPad")
+        end
 
     elseif step == PG then
         local pgf = f["s" .. PG]

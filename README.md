@@ -74,6 +74,7 @@ No other addons are needed. The libraries are included.
 ## Commands
 
 - `/spellpad` or `/sps`: open or close the window
+- `/spellpad toggle`: show or hide the SpellPad (`/spellpad show` and `/spellpad hide` do just that)
 - `/sps setup`: open the setup guide
 - `/sps help`: list all commands
 

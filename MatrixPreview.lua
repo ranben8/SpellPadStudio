@@ -972,6 +972,7 @@ end
 
 matrixWindow:HookScript("OnShow", function()
     matrixWindow.sdbGlowQuiet = true
+    SDB.padHidden = nil -- no longer hidden by hand (WindowToggle.lua)
     SDB.RefreshMatrixGrid()
 
     -- Gold look on the sidebar SpellPad button while the pad is open

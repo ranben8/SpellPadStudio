@@ -2717,6 +2717,7 @@ function SDB.BuildUI()
         local curMatFrame = _G["GalleonBridgeMatrixFrame"]
         if curMatFrame and curMatFrame:IsShown() then
             curMatFrame:Hide()
+            SDB.padHidden = true -- stays hidden until it is shown again (WindowToggle.lua)
         elseif curMatFrame then
             SDB.DockMatrix() -- beside the main window but anchored to the screen: anchored to the main window, it would make that window protected
             curMatFrame:Show()

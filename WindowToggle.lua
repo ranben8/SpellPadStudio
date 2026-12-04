@@ -67,10 +67,18 @@ function SDB.OpenMainWindow()
     w:Show()
 end
 
--- Show or hide the SpellPad (minimap and broker right-click, and the Show / Hide SpellPad key binding). A plain
--- toggle: the "Always show SpellPad" setting is left alone, and the pad comes back where it was. The pad is a protected window, so nothing happens in
+-- Show or hide the SpellPad (minimap and broker right-click, the Show / Hide SpellPad key binding, and
+-- /spellpad show, hide and toggle). `want` = true shows it, false hides it, nil switches. The "Always show SpellPad"
+-- setting is left alone, and the pad comes back where it was. The pad is a protected window, so nothing happens in
 -- combat (SDB.MatrixBlocked says so); building the main window for the first time is refused in combat as well.
-function SDB.ToggleSpellPad()
+-- SDB.padHidden = hidden by hand: "Always show SpellPad" then doesn't bring it back after a loading screen or a fight.
+-- Showing the pad clears it (MatrixPreview.lua), and it isn't saved, so a login or /reload starts fresh.
+function SDB.ToggleSpellPad(want)
+    local pad = _G["GalleonBridgeMatrixFrame"]
+    if want ~= nil and pad and pad:IsShown() == want then
+        if not want then SDB.padHidden = true end -- hidden for a fight: now it stays hidden afterwards too
+        return
+    end
     PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
     if not SDB.configWindow then
         if InCombatLockdown() then
@@ -83,6 +91,7 @@ function SDB.ToggleSpellPad()
     if matFrame and not SDB.MatrixBlocked() then
         if matFrame:IsShown() then
             matFrame:Hide()
+            SDB.padHidden = true
         else
             -- it comes back where it was: a hidden frame keeps its anchor. Only a pad that was never placed (not
             -- docked this session, not dragged) is docked once; docking again would put it in the middle of the
