@@ -17,6 +17,7 @@ local addonName, SDB = ...
 --   SDB.UI.Divider / KeyCap / Glyph / Dashed
 --   SDB.UI.StateChip(parent, label, w, h)       Any / Yes / No chip (:SetState(0|1|2)); SDB.UI.ChoiceChip(...) :SetSelected(bool)
 --   SDB.UI.PadTiles(parent, opts)               the pad size tiles; :SetValue(n, cols, vertical, numpad, mmo)
+--   SDB.UI.ShapeTile(parent, label, w, h)       one pad-shape pictogram tile with a label; :SetShape(n, cols, chosen)
 --   SDB.UI.FauxBar(scrollFrame)                 the thin bar for an offset-scrolled (Faux) list; call sf.sdbBar.Update() after each refresh
 --
 -- Whole atlases only: no SetTexCoord / SetHeight on a texture made with SetAtlas(atlas, true) (it corrupted the
@@ -1689,6 +1690,37 @@ function U.PadTiles(parent, opts)
     f:SetValue(nil, nil, false)
     Note("pad tiles", "tiles")
     return f
+end
+
+-- One tile with a pictogram of a pad shape and a label under it (the Setup Guide's Horizontal / Vertical choice).
+-- b:SetShape(n, cols, chosen) draws n cells in `cols` columns, gold with a check mark while chosen; the caller sets OnClick.
+function U.ShapeTile(parent, label, w, h)
+    local b = NewChip(parent, w, h)
+    local labelH = 13
+    b.cells = {}
+    b.picW, b.picH = w - 12, h - 5 - 4 - labelH - 3
+    b.pic = CreateFrame("Frame", nil, b)
+    b.pic:SetSize(b.picW, b.picH)
+    b.pic:SetPoint("TOPLEFT", b, "TOPLEFT", 6, -5)
+    b.labelFs = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.labelFs:SetPoint("BOTTOM", b, "BOTTOM", 0, 4)
+    b.labelFs:SetText(label or "")
+    b.check = b:CreateTexture(nil, "OVERLAY")
+    b.check:SetSize(12, 12)
+    b.check:SetPoint("TOPRIGHT", b, "TOPRIGHT", -3, -3)
+    b.hasCheck = SetAtl(b.check, "common-icon-checkmark", false)
+    b.check:Hide()
+    function b:SetShape(n, cols, chosen)
+        chosen = chosen and true or false
+        self.sdbSelected = chosen
+        self:Apply(chosen and CHIP_LOOK.on or CHIP_LOOK.any)
+        self.labelFs:SetTextColor(unpack(chosen and CELL_GOLD or { 1, 1, 1 }))
+        self.check:SetShown(chosen and self.hasCheck)
+        n = math.max(1, n or 1)
+        DrawPictogram(self, n, math.max(1, math.min(cols or n, n)), chosen)
+    end
+    Note("shape tile", "tile")
+    return b
 end
 
 -- ---------------------------------------------------------------

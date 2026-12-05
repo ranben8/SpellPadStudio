@@ -22,6 +22,9 @@ local addonName, SDB = ...
 -- A keyboard numpad (the Numpad tile in step 1) needs no keypad app: step 2 is skipped, the test only lights spots,
 -- and the spell goes on the Numpad 1 card. Switching asks the numpad question first unless every page is blank.
 -- The demo pad is made of plain buttons of our own, never the SpellPad, whose buttons are protected.
+-- Around the steps: a gold progress line, Skip Step, a grey line saying where each choice lives afterwards, and the
+-- Your Setup column (each step with its answer; a click goes back to any step reached). The column folds away while
+-- a guide docked beside the main window would run off the screen.
 
 local CreateFrame = CreateFrame
 local UIParent = UIParent
@@ -48,6 +51,8 @@ local PG = FINISH + 1           -- the optional page-buttons screen, reached fro
 
 local W, H = 420, 612
 local CW = 380                  -- content width (20 units margin each side)
+local COL_W = 180               -- the Your Setup column, right of the content
+local FULL_W = W + COL_W + 12   -- the window with that column shown
 local PAD_TOP, PAD_H = -228, 186
 local S1_TILE_H, S1_TILE_GAP = 56, 5
 local S1_DOWN = S1_TILE_H + S1_TILE_GAP -- step 1's second row of size tiles moves its controls and the pad down
@@ -66,6 +71,7 @@ local st = {
     lit = {}, note = "", fixPrefix = nil, capturing = false,
     pg = 1, pgSlots = {},
     numpad = false, gameKeys = true, mmo = false,
+    reached = 1, skipped = {}, skipping = false, -- for the Your Setup column: furthest step so far, steps skipped
 }
 
 -- ---------------------------------------------------------------
@@ -565,6 +571,8 @@ end
 
 local function GoTo(step)
     if SDB.listeningCapture and SDB.CancelKeyCapture then SDB.CancelKeyCapture("closed") end
+    if G.LeaveStep then G.LeaveStep(st.step, step) end
+    st.reached = math.max(st.reached or 1, step)
     if step >= PAD_STEP then OnFirstCompletion() end -- the keypad works by now, even if the guide is closed before its end
     st.capturing = false
     st.step = step
@@ -1061,11 +1069,30 @@ local function Text(parent, font, y, width)
     return fs
 end
 
+-- a step's frame keeps the content width when the window widens for the Your Setup column
 local function StepFrame(f)
     local s = CreateFrame("Frame", nil, f)
-    s:SetAllPoints(f)
+    s:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    s:SetSize(W, H)
     s:Hide()
     return s
+end
+
+-- The Your Setup column: a header and a separator; its rows are made by G.RefreshColumn from G.SETUP_ROWS
+local function BuildColumn(f)
+    local col = CreateFrame("Frame", nil, f)
+    col:SetPoint("TOPLEFT", f, "TOPLEFT", W, -52)
+    col:SetSize(COL_W, H - 52 - 50)
+    local sep = col:CreateTexture(nil, "ARTWORK")
+    sep:SetColorTexture(0.55, 0.55, 0.58, 0.25)
+    sep:SetWidth(2) -- 2 units, so it never drops out at a fractional position
+    sep:SetPoint("TOPLEFT", col, "TOPLEFT", -10, 0)
+    sep:SetPoint("BOTTOMLEFT", col, "BOTTOMLEFT", -10, 0)
+    local head = col:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    head:SetPoint("TOPLEFT", col, "TOPLEFT", 8, 0)
+    head:SetText("Your Setup")
+    col.rows = {}
+    f.col = col
 end
 
 local function Build()
@@ -1098,6 +1125,50 @@ local function Build()
     f.stepText = Text(f, "GameFontDisableSmall", -36)
     f.head = Text(f, "GameFontNormalLarge", -52)
     f.body = Text(f, "GameFontHighlight", -78)
+
+    -- progress: a thin gold line under the title that fills up step by step
+    f.progress = f:CreateTexture(nil, "ARTWORK")
+    f.progress:SetColorTexture(0.55, 0.55, 0.58, 0.3)
+    f.progress:SetHeight(2)
+    f.progress:SetPoint("TOPLEFT", f, "TOPLEFT", 20, -32)
+    f.progress:SetPoint("TOPRIGHT", f, "TOPRIGHT", -20, -32)
+    f.progressFill = f:CreateTexture(nil, "OVERLAY")
+    f.progressFill:SetColorTexture(1, 0.82, 0, 1)
+    f.progressFill:SetHeight(2)
+    f.progressFill:SetPoint("TOPLEFT", f.progress, "TOPLEFT", 0, 0)
+
+    -- Skip Step: a quiet link at the right end of the step counter
+    local skip = CreateFrame("Button", nil, f)
+    skip:SetPoint("TOPRIGHT", f, "TOPLEFT", W - 20, -33)
+    local skipText = skip:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    skipText:SetPoint("RIGHT", skip, "RIGHT", 0, 0)
+    skipText:SetText("Skip Step")
+    skip:SetSize(math.max(50, math.ceil(skipText:GetStringWidth() or 0)) + 4, 16)
+    skip:SetScript("OnClick", function() G.Skip() end)
+    skip:SetScript("OnEnter", function(self)
+        skipText:SetTextColor(1, 1, 1)
+        SDB.Tip.Begin(self, "ANCHOR_RIGHT", "Skip Step", "control")
+        if st.step == 1 then
+            SDB.Tip.Line("Leaves your pages as they are and goes on.")
+        elseif st.step == 4 then
+            SDB.Tip.Line("Goes on without a spell on a card, and skips pressing it too.")
+        else
+            SDB.Tip.Line("Goes on without this step.")
+        end
+        SDB.Tip.Done()
+    end)
+    skip:SetScript("OnLeave", function()
+        skipText:SetTextColor(0.5, 0.5, 0.5)
+        GameTooltip:Hide()
+    end)
+    f.skip = skip
+
+    -- where each step's choice lives afterwards (grey, just above the bottom buttons)
+    f.findLater = Text(f, "GameFontDisableSmall", -500)
+    f.findLater:ClearAllPoints()
+    f.findLater:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 20, 44)
+
+    BuildColumn(f)
 
     f.pad = SDB.UI.Panel(f, "inset")
     f.pad:SetPoint("TOPLEFT", f, "TOPLEFT", 20, PAD_TOP)
@@ -1151,12 +1222,26 @@ local function Build()
     end
     minus:SetScript("OnClick", function() Step(-1) end)
     plus:SetScript("OnClick", function() Step(1) end)
-    s1.horiz = SDB.UI.ChoiceChip(s1, "Horizontal", 100, 24)
-    s1.horiz:SetPoint("TOPLEFT", s1, "TOPLEFT", 20, -196 - S1_DOWN)
-    s1.vert = SDB.UI.ChoiceChip(s1, "Vertical", 100, 24)
-    s1.vert:SetPoint("LEFT", s1.horiz, "RIGHT", 10, 0)
+    -- Horizontal / Vertical as pictures of the shape, right of the Other row (they take the height of both rows)
+    local SHAPE_W, SHAPE_GAP = 72, 8
+    s1.horiz = SDB.UI.ShapeTile(s1, "Horizontal", SHAPE_W, 56)
+    s1.horiz:SetPoint("TOPLEFT", s1, "TOPLEFT", 20 + CW - 2 * SHAPE_W - SHAPE_GAP, -164 - S1_DOWN)
+    s1.vert = SDB.UI.ShapeTile(s1, "Vertical", SHAPE_W, 56)
+    s1.vert:SetPoint("LEFT", s1.horiz, "RIGHT", SHAPE_GAP, 0)
     s1.horiz:SetScript("OnClick", function() st.vertical = false; G.Refresh() end)
     s1.vert:SetScript("OnClick", function() st.vertical = true; G.Refresh() end)
+    local function ShapeTip(self, vertical)
+        local cols = ColsFor(st.count, vertical)
+        local rows = st.count / cols
+        SDB.Tip.Begin(self, "ANCHOR_TOP", vertical and "Vertical" or "Horizontal", "control")
+        SDB.Tip.Line(st.count .. " cards in " .. rows .. (rows == 1 and " row by " or " rows by ") .. cols
+            .. (cols == 1 and " column." or " columns."))
+        SDB.Tip.Done()
+    end
+    s1.horiz:HookScript("OnEnter", function(self) ShapeTip(self, false) end)
+    s1.vert:HookScript("OnEnter", function(self) ShapeTip(self, true) end)
+    s1.horiz:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    s1.vert:HookScript("OnLeave", function() GameTooltip:Hide() end)
     s1.gameKeys = SDB.UI.CheckButton(s1, nil, "Add a page with the game's numpad keys")
     s1.gameKeys:SetPoint("TOPLEFT", s1, "TOPLEFT", 20, -197 - S1_DOWN)
     s1.gameKeys:SetScript("OnClick", function(self) st.gameKeys = self:GetChecked() and true or false end)
@@ -1171,9 +1256,6 @@ local function Build()
     s1.shape = Text(s1, "GameFontHighlightSmall", PAD_TOP - S1_DOWN - PAD_H - 10)
     s1.shape:SetTextColor(0.75, 0.75, 0.75)
     s1.note = Text(s1, "GameFontHighlightSmall", PAD_TOP - S1_DOWN - PAD_H - 44)
-    s1.hint = s1:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    s1.hint:SetPoint("BOTTOMLEFT", s1, "BOTTOMLEFT", 20, 42)
-    s1.hint:SetText("You can open this guide again any time with /sps setup.")
 
     -- step 2: the app picker; its click path goes under the pad
     local s2 = StepFrame(f)
@@ -1191,7 +1273,7 @@ local function Build()
     s2.steps:SetSpacing(3)
     s2.hint = Text(s2, "GameFontHighlightSmall", -500)
     s2.hint:ClearAllPoints()
-    s2.hint:SetPoint("BOTTOMLEFT", s2, "BOTTOMLEFT", 20, 52)
+    s2.hint:SetPoint("BOTTOMLEFT", s2, "BOTTOMLEFT", 20, 62)
     s2.hint:SetTextColor(1, 0.82, 0)
     s2.hint:SetText("Set up the top-left button first, then click Next to test it.")
 
@@ -1202,7 +1284,7 @@ local function Build()
     s3.note = Text(s3, "GameFontHighlightSmall", PAD_TOP - PAD_H - 10)
     s3.note:SetSpacing(2)
     s3.find = SDB.UI.Button(s3, "secondary", FIND_TEXT, 290, 24)
-    s3.find:SetPoint("BOTTOM", s3, "BOTTOM", 0, 48)
+    s3.find:SetPoint("BOTTOM", s3, "BOTTOM", 0, 62)
     s3.find:SetScript("OnClick", function() G.StartCapture() end)
     -- the prefix fix sits right under the message that offers it
     s3.fix = SDB.UI.Button(s3, "secondary", "", 160, 24)
@@ -1297,7 +1379,7 @@ local function Build()
         end
     end)
     f.midBtn = SDB.UI.Button(f, "secondary", "Show SpellPad", 120, 26)
-    f.midBtn:SetPoint("BOTTOM", 0, 14)
+    f.midBtn:SetPoint("BOTTOM", f, "BOTTOMLEFT", W / 2, 14) -- centred under the content, not the whole window
     f.midBtn:SetScript("OnClick", function()
         if st.step == 2 then
             if PadShown() and SDB.db.matrixShowKeys then
@@ -1366,8 +1448,11 @@ local function Build()
         if SDB.db ~= st.db then
             st.db = SDB.db
             ReadPage1()
+            st.reached, st.skipped = 1, {}
             GoTo(1)
         end
+        -- the column folds away while a docked guide would run off the screen (and comes back when there is room)
+        if G.ColumnFits(f) ~= f.wide then G.Refresh() end
         local paused = InCombat()
         if paused ~= f.pause:IsShown() then f.pause:SetShown(paused) end
         if st.step == 4 and not paused then G.WatchCard() end
@@ -1383,6 +1468,9 @@ local function Build()
         st.capturing = false
         st.target = nil
         st.gameKeys = true
+        st.reached, st.skipped, st.skipping = 1, {}, false
+        st.testLit, st.testTotal, st.pressed = nil, nil, nil
+        st.pgSlots = {}
         f.pause:SetShown(InCombat())
         if SDB.KeyTest then SDB.KeyTest.onKey = G.OnKey end
         G.Refresh()
@@ -1417,6 +1505,247 @@ local function LitCount()
     return n
 end
 
+-- ---------------------------------------------------------------
+-- Moving between steps: Skip Step, the Your Setup column
+-- ---------------------------------------------------------------
+-- called by GoTo before it changes the step: keeps what a step's answer needs once it is left
+function G.LeaveStep(old, new)
+    if old == 3 then
+        local p1 = Page1()
+        st.testLit, st.testTotal = LitCount(), p1 and BoundCount(p1) or 0
+    elseif old == 5 then
+        st.pressed = st.fired and true or false
+    end
+    if new > old and not st.skipping then st.skipped[old] = nil end -- done after all
+end
+
+-- Skip Step: on to the next step without doing this one. Step 1 leaves the pages as they are (a size picked but not
+-- applied is dropped); step 4 also skips step 5, which presses the card step 4 fills.
+function G.Skip()
+    local step = st.step
+    if step < 1 or step > PAD_STEP or InCombat() then return end
+    local nextStep = step + 1
+    if step == 1 then
+        ReadPage1()
+        nextStep = SDB.IsNumpad() and 3 or 2
+    elseif step == 4 then
+        nextStep = PAD_STEP
+        st.skipped[5] = true
+    end
+    st.skipped[step] = true
+    st.skipping = true
+    GoTo(nextStep)
+    st.skipping = false
+end
+
+-- a click on a row of the Your Setup column: any step reached so far (the page-buttons screen once the guide is
+-- finished). Leaving step 1 this way drops a size that was picked but not applied with Next.
+function G.JumpTo(step)
+    if step == st.step or InCombat() then return end
+    if step == 2 and SDB.IsNumpad() then return end
+    if st.step == 1 then ReadPage1() end
+    GoTo(step)
+end
+
+-- where each step's choice can be found once the guide is closed
+local function FindLater(step)
+    local tabs = SDB.db and SDB.db.tabPosition ~= "off"
+    if step == 1 then
+        return "Find this later in Options > SpellPad > Pad."
+    elseif step == 2 then
+        return "Find this later in Options > General > Key Prefix."
+    elseif step == 3 then
+        return "Find this later with /sps keytest."
+    elseif step == 4 then
+        return tabs and "Find this later in the Arsenal tab or Workshop > Arsenal." or "Find this later in Workshop > Arsenal."
+    elseif step == PAD_STEP then
+        return tabs and "Find this later in the SpellPad tab or Workshop > SpellPad." or "Find this later in Workshop > SpellPad."
+    end
+    return ""
+end
+
+-- true when the window has room for the column: a guide docked right of the main window must not run off the
+-- screen (the game would push it back over the main window); a free guide only needs a wide enough screen
+function G.ColumnFits(f)
+    local fes, ues = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+    local screenR = (UIParent:GetRight() or 0) * (ues or 1)
+    if not fes or fes <= 0 or screenR <= 0 then return false end
+    local widePx = FULL_W * fes
+    local main = (SDB.Dock and SDB.Dock.main) or SDB.configWindow
+    local _, rel = f:GetPoint(1)
+    if main and rel == main and main:IsShown() then
+        local right = main:GetRight()
+        if not right then return true end
+        local mes = main:GetEffectiveScale()
+        local gap = (SDB.Dock and SDB.Dock.SIDE_GAP or 14) * mes
+        return right * mes + gap + widePx <= screenR + 1
+    end
+    return widePx <= screenR
+end
+
+local APP_NAME = { elgato = "Stream Deck", icue = "Corsair iCUE", other = "Other app" }
+
+-- page 1's shape as it is now: "15, horizontal", "16", "Numpad", "MMO Mouse"
+local function LiveShape()
+    if SDB.IsNumpad() then return "Numpad" end
+    if SDB.IsMMO() then return "MMO Mouse" end
+    local p1 = Page1()
+    local n = p1 and SDB.PageVisible(p1) or 0
+    if n == 0 then return "" end
+    local rows, cols = SDB.GetMatrixDimensions(n, p1)
+    if rows == cols then return tostring(n) end
+    return n .. (rows > cols and ", vertical" or ", horizontal")
+end
+
+-- the card step's card and what it casts: "Card 1, Fireball"
+local function CardAnswer()
+    local slot = st.target
+    local p1 = Page1()
+    local d = slot and p1 and p1[slot]
+    if not d or SDB.IsCardBlank(d.macro, nil) then return "" end
+    local text = "Card " .. slot
+    if SDB.ResolveMacroAction then
+        local ok, _, name = pcall(SDB.ResolveMacroAction, d.macro)
+        if ok and type(name) == "string" and name ~= "" then text = text .. ", " .. SDB.EscapePipes(name) end
+    end
+    return text
+end
+
+-- One row per step. step 3 of the tabs pass adds its finishing-touches rows to this list.
+-- answer() = the row's value text; hidden() = the row is left out; indent / gap = layout.
+G.SETUP_ROWS = {
+    { step = 1, label = "Buttons", answer = function()
+        if st.step ~= 1 then return LiveShape() end
+        if st.numpad then return "Numpad" end
+        if st.mmo then return "MMO Mouse" end
+        if IsSquare(st.count) then return tostring(st.count) end
+        return st.count .. (st.vertical and ", vertical" or ", horizontal")
+    end },
+    { step = 2, label = "Keypad App", hidden = function() return ShowsNumpad() end, answer = function()
+        if st.skipped[2] then return "Skipped" end
+        return APP_NAME[st.app] or ""
+    end },
+    { step = 3, label = "Key Test", answer = function()
+        local lit, total = st.testLit or 0, st.testTotal or 0
+        if st.step == 3 then
+            local p1 = Page1()
+            lit, total = LitCount(), p1 and BoundCount(p1) or 0
+        elseif st.skipped[3] and lit == 0 then
+            return "Skipped"
+        end
+        if total > 0 and lit == total then return "All " .. total .. " work" end
+        return lit .. " of " .. total .. " work"
+    end },
+    { step = 4, label = "First Spell", answer = function()
+        if st.skipped[4] and st.step ~= 4 then return "Skipped" end
+        return CardAnswer()
+    end },
+    { step = 5, label = "Press It", answer = function()
+        if st.step == 5 then return st.fired and "Works" or "" end
+        if st.skipped[5] then return "Skipped" end
+        return st.pressed and "Works" or "Not pressed"
+    end },
+    { step = PAD_STEP, label = "SpellPad", answer = function()
+        if st.skipped[PAD_STEP] and st.step ~= PAD_STEP then return "Skipped" end
+        return PadShown() and "Shown" or "Hidden"
+    end },
+    { step = FINISH, label = "Finish", gap = true, answer = function() return "" end },
+    { step = PG, label = "Page Buttons", indent = true, answer = function()
+        local fwd, back
+        for slot, role in pairs(st.pgSlots or {}) do
+            if role == "forward" then fwd = slot else back = slot end
+        end
+        if fwd and back then return "Cards " .. fwd .. " and " .. back end
+        if fwd or back then return "Card " .. (fwd or back) end
+        return ""
+    end },
+}
+
+local ROW_H = 20
+
+local function NewColumnRow(col)
+    local b = CreateFrame("Button", nil, col)
+    b:SetSize(COL_W, ROW_H)
+    b.bg = b:CreateTexture(nil, "BACKGROUND")
+    b.bg:SetAllPoints(b)
+    b.bg:SetColorTexture(1, 0.82, 0, 0.10)
+    b.bar = b:CreateTexture(nil, "ARTWORK")
+    b.bar:SetColorTexture(1, 0.82, 0, 1)
+    b.bar:SetWidth(2)
+    b.bar:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+    b.bar:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+    b.hl = b:CreateTexture(nil, "HIGHLIGHT")
+    b.hl:SetAllPoints(b)
+    b.hl:SetColorTexture(1, 1, 1, 0.06)
+    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    b.label:SetJustifyH("LEFT")
+    b.answer = b:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    b.answer:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    b.answer:SetWidth(COL_W - 92)
+    b.answer:SetJustifyH("RIGHT")
+    b.answer:SetWordWrap(false)
+    b:SetScript("OnClick", function(self)
+        if self.canGo then G.JumpTo(self.step) end
+    end)
+    b:SetScript("OnEnter", function(self)
+        local answer = self.answer:GetText() or ""
+        if not self.canGo and answer == "" then return end
+        SDB.Tip.Begin(self, "ANCHOR_RIGHT", self.labelText, "control")
+        if answer ~= "" then SDB.Tip.Line(answer) end
+        if self.canGo then SDB.Tip.Hint("Click to go to this step.") end
+        SDB.Tip.Done()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    return b
+end
+
+-- draws the column: the current step gold with a bar, the steps reached so far white (a click goes there), the rest grey
+function G.RefreshColumn(f)
+    local col = f.col
+    if not col or not col:IsShown() then return end
+    local y = -18
+    for i, row in ipairs(G.SETUP_ROWS) do
+        local b = col.rows[i]
+        if not b then
+            b = NewColumnRow(col)
+            col.rows[i] = b
+        end
+        if row.hidden and row.hidden() then
+            b:Hide()
+        else
+            if row.gap then y = y - 8 end
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", col, "TOPLEFT", 0, y)
+            y = y - ROW_H
+            local current = row.step == st.step
+            local reached
+            if row.step == PG then
+                reached = st.reached >= FINISH -- an extra screen, opened from the finish screen
+            else
+                reached = row.step <= st.reached
+            end
+            b.step, b.labelText = row.step, row.label
+            b.canGo = reached and not current
+            b.hl:SetAlpha(b.canGo and 1 or 0)
+            b.label:ClearAllPoints()
+            b.label:SetPoint("LEFT", b, "LEFT", row.indent and 20 or 8, 0)
+            b.label:SetText(row.label)
+            if current then
+                b.label:SetTextColor(1, 0.82, 0)
+            elseif reached then
+                b.label:SetTextColor(1, 1, 1)
+            else
+                b.label:SetTextColor(0.5, 0.5, 0.5)
+            end
+            b.bg:SetShown(current)
+            b.bar:SetShown(current)
+            b.answer:SetText((current or reached) and row.answer() or "")
+            b:Show()
+        end
+    end
+    for i = #G.SETUP_ROWS + 1, #col.rows do col.rows[i]:Hide() end
+end
+
 function G.Refresh()
     local f = G.frame
     if not f or not SDB.db then return end
@@ -1430,6 +1759,17 @@ function G.Refresh()
         if step > 2 then shown = step - 1 end
     end
     f.stepText:SetText(step <= G.STEPS and ("Step " .. shown .. " of " .. total) or "")
+    local wide = G.ColumnFits(f)
+    if wide ~= f.wide then
+        f.wide = wide
+        f:SetWidth(wide and FULL_W or W)
+    end
+    f.col:SetShown(wide)
+    local trackW = (wide and FULL_W or W) - 40
+    local frac = step <= G.STEPS and (shown / total) or 1
+    f.progressFill:SetWidth(math.max(1, math.floor(trackW * frac + 0.5)))
+    f.skip:SetShown(step <= PAD_STEP)
+    f.findLater:SetText(FindLater(step))
     f.midBtn:Hide()
     f.nextBtn:SetText("Next")
     f.nextBtn:SetWidth(120)
@@ -1460,8 +1800,8 @@ function G.Refresh()
         local square = IsSquare(st.count)
         s1.horiz:SetShown(not square and not numpad and not mmo)
         s1.vert:SetShown(not square and not numpad and not mmo)
-        s1.horiz:SetSelected(not st.vertical)
-        s1.vert:SetSelected(st.vertical)
+        s1.horiz:SetShape(st.count, ColsFor(st.count, false), not st.vertical)
+        s1.vert:SetShape(st.count, ColsFor(st.count, true), st.vertical)
         -- the game-keys checkbox only matters while the switch is still to come
         local names, bound = {}, 0
         if numpad and SDB.Numpad then names, bound = SDB.Numpad.GameKeyNames() end
@@ -1698,6 +2038,7 @@ function G.Refresh()
             fin.bars:SetPoint("BOTTOMLEFT", fin, "BOTTOMLEFT", 20, 62)
         end
     end
+    G.RefreshColumn(f)
 end
 
 -- ---------------------------------------------------------------
