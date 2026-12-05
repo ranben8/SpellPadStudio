@@ -672,6 +672,16 @@ function S.RefreshAll()
     for _, st in ipairs(windows) do Show(st) end
     RefreshTracked()
     if S.SyncSwatches then S.SyncSwatches() end
+    -- the main window's tabs tuck under its frame by an amount that depends on the frame
+    if SDB.Tabs and SDB.Tabs.Layout then SDB.Tabs.Layout() end
+end
+
+-- the frame the main window is drawn with now: "metal", "simple", "dialog" (also the thick border) or "classic"
+function S.FrameLayout()
+    local key = S.GetStyle()
+    if key == "classic" then return "classic" end
+    local style = Resolve(key)
+    return style and style.layout or "metal"
 end
 
 function S.SetStyle(key)

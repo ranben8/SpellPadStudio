@@ -1230,7 +1230,7 @@ local function BuildTouches(f)
     local TILE_W = math.floor((CW - 2 * TILE_GAP) / 3)
     local TILES = {
         { "below", "Below", "Tabs Below the Window", "Every window one click away, on tabs under the main window." },
-        { "left", "Left", "Tabs on the Left", "The tabs run down the main window's left side. Audit, the Arsenal and the SpellPad move out of their way." },
+        { "left", "Left", "Tabs on the Left", "Icon tabs down the main window's left side; hover over one to see its name. Audit, the Arsenal and the SpellPad move out of their way." },
         { "off", "Off", "No Tabs", "The windows open from the Workshop buttons, the Options gear and the Tools menu." },
     }
     s7.tiles = {}
@@ -1325,7 +1325,7 @@ function G.RefreshTouch(f, step)
         for _, b in ipairs(s.tiles) do b:SetChosen(b.where == pos) end
         s.both:SetSelected(not icons)
         s.icons:SetSelected(icons)
-        local on = pos ~= "off"
+        local on = SDB.Tabs and SDB.Tabs.NamesOffered() or false
         for _, chip in ipairs({ s.both, s.icons }) do
             chip:SetEnabled(on)
             chip:SetAlpha(on and 1 or 0.45)
@@ -1350,7 +1350,7 @@ local function TabsAnswer()
     if not SDB.Tabs then return "" end
     local pos = SDB.Tabs.Position()
     if pos == "off" then return "Off" end
-    return (pos == "left" and "Left" or "Below") .. (SDB.Tabs.IconsOnly() and ", icons" or ", names")
+    return (pos == "left" and "Left" or "Below") .. (SDB.Tabs.ShowsNames() and ", names" or ", icons")
 end
 
 local function StyleAnswer()

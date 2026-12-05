@@ -1541,6 +1541,7 @@ local ARG_REPORTS = {
     builder = { "SpellPad Builder Report", function() return SDB.Builder and SDB.Builder.Report end },
     keyscan = { "Key Scan Report", function() return SDB.Diag and SDB.Diag.KeyScan end },
     binds = { "Game Keys Report", function() return SDB.GameKeys and SDB.GameKeys.Report end, true },
+    tabs = { "Window Tabs Report", function() return SDB.Tabs and SDB.Tabs.Report end, true },
 }
 
 local function HandleSlash(msg)
