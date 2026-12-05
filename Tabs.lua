@@ -133,6 +133,19 @@ function T.IconsOnly()
     return (SDB.db and SDB.db.tabStyle == "icons") and true or false
 end
 
+-- The setters Options and the Setup Guide share; both redraw the tabs and the Options chips at once
+function T.SetPosition(v)
+    if SDB.db then SDB.db.tabPosition = v end
+    T.Layout()
+    if T.RefreshOptions then T.RefreshOptions() end
+end
+
+function T.SetIconsOnly(on)
+    if SDB.db then SDB.db.tabStyle = on and "icons" or nil end
+    T.Layout()
+    if T.RefreshOptions then T.RefreshOptions() end
+end
+
 -- lights the tabs whose windows are open
 function T.Paint()
     if not T.buttons then return end
@@ -317,17 +330,14 @@ function T.FillOptions(g, PAD)
         showLabel:SetAlpha(pos == "off" and 0.45 or 1)
     end
 
+    T.RefreshOptions = Refresh
     local function SetPosition(v)
         Click()
-        if SDB.db then SDB.db.tabPosition = v end
-        T.Layout()
-        Refresh()
+        T.SetPosition(v)
     end
     local function SetIcons(on)
         Click()
-        if SDB.db then SDB.db.tabStyle = on and "icons" or nil end
-        T.Layout()
-        Refresh()
+        T.SetIconsOnly(on)
     end
     below:SetScript("OnClick", function() SetPosition("below") end)
     left:SetScript("OnClick", function() SetPosition("left") end)

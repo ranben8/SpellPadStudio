@@ -18,6 +18,7 @@ local addonName, SDB = ...
 --   SDB.UI.StateChip(parent, label, w, h)       Any / Yes / No chip (:SetState(0|1|2)); SDB.UI.ChoiceChip(...) :SetSelected(bool)
 --   SDB.UI.PadTiles(parent, opts)               the pad size tiles; :SetValue(n, cols, vertical, numpad, mmo)
 --   SDB.UI.ShapeTile(parent, label, w, h)       one pad-shape pictogram tile with a label; :SetShape(n, cols, chosen)
+--   SDB.UI.TabsTile(parent, label, w, h, where) a picture of the main window with its tabs below / left / off; :SetChosen(bool)
 --   SDB.UI.FauxBar(scrollFrame)                 the thin bar for an offset-scrolled (Faux) list; call sf.sdbBar.Update() after each refresh
 --
 -- Whole atlases only: no SetTexCoord / SetHeight on a texture made with SetAtlas(atlas, true) (it corrupted the
@@ -1759,6 +1760,58 @@ function U.ShapeTile(parent, label, w, h)
         DrawPictogram(self, n, math.max(1, math.min(cols or n, n)), chosen)
     end
     Note("shape tile", "tile")
+    return b
+end
+
+-- One tile with a picture of the main window and where its tabs sit, and a label under it (the Setup Guide's tab
+-- step). where = "below", "left" or "off". b:SetChosen(bool) = gold with a check mark; the caller sets OnClick.
+function U.TabsTile(parent, label, w, h, where)
+    local b = U.ShapeTile(parent, label, w, h)
+    b.where = where
+    local function Tex() return b.pic:CreateTexture(nil, "ARTWORK") end
+    local pw, ph = math.floor(b.picW), math.floor(b.picH)
+    local tabW, tabH, tabGap = 6, 4, 2
+    local winX, winY, winW, winH = 0, 0, pw, ph
+    b.tabs = {}
+    if where == "below" then
+        winH = ph - tabH - 2
+        local n = math.max(1, math.min(5, math.floor((pw - 4) / (tabW + tabGap))))
+        local x0 = math.floor((pw - (n * tabW + (n - 1) * tabGap)) / 2)
+        for i = 1, n do
+            local t = Tex()
+            t:SetSize(tabW, tabH)
+            t:SetPoint("TOPLEFT", b.pic, "TOPLEFT", x0 + (i - 1) * (tabW + tabGap), -(winH + 2))
+            b.tabs[i] = t
+        end
+    elseif where == "left" then
+        winX, winW = tabH + 2, pw - tabH - 2
+        local n = math.max(1, math.min(4, math.floor((ph - 4) / (tabW + tabGap))))
+        for i = 1, n do
+            local t = Tex()
+            t:SetSize(tabH, tabW)
+            t:SetPoint("TOPLEFT", b.pic, "TOPLEFT", 0, -(3 + (i - 1) * (tabW + tabGap)))
+            b.tabs[i] = t
+        end
+    end
+    b.body = Tex()
+    b.body:SetPoint("TOPLEFT", b.pic, "TOPLEFT", winX, -winY)
+    b.body:SetSize(winW, winH)
+    b.titleBar = Tex()
+    b.titleBar:SetPoint("TOPLEFT", b.pic, "TOPLEFT", winX, -winY)
+    b.titleBar:SetSize(winW, 3)
+    function b:SetChosen(chosen)
+        chosen = chosen and true or false
+        self.sdbSelected = chosen
+        self:Apply(chosen and CHIP_LOOK.on or CHIP_LOOK.any)
+        self.labelFs:SetTextColor(unpack(chosen and CELL_GOLD or { 1, 1, 1 }))
+        self.check:SetShown(chosen and self.hasCheck)
+        local c = chosen and CELL_GOLD or CELL_GREY
+        self.body:SetColorTexture(c[1], c[2], c[3], 0.28)
+        self.titleBar:SetColorTexture(c[1], c[2], c[3], 1)
+        for _, t in ipairs(self.tabs) do t:SetColorTexture(c[1], c[2], c[3], 1) end
+    end
+    b:SetChosen(false)
+    Note("tabs tile", "tile")
     return b
 end
 

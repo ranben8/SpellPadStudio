@@ -671,7 +671,7 @@ end
 function S.RefreshAll()
     for _, st in ipairs(windows) do Show(st) end
     RefreshTracked()
-    if S.swatches and S.SyncSwatches then S.SyncSwatches() end
+    if S.SyncSwatches then S.SyncSwatches() end
 end
 
 function S.SetStyle(key)
@@ -876,11 +876,10 @@ local function PaintSwatch(b)
     if b.check then b.check:SetShown(b.sdbSel and true or false) end
 end
 
-local function MakeSwatch(parent, key, i)
+local function MakeSwatch(parent, key, w, h)
     local st = STYLES[key]
     local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b:SetSize(SW_W, SW_H)
-    b:SetPoint("TOPLEFT", parent, "TOPLEFT", (i - 1) * (SW_W + SW_GAP), 0)
+    b:SetSize(w, h)
     SDB.UI.FlatBackdrop(b, { 0, 0, 0, 1 }, SW_LINE, SDB.UI.OnePixel(b))
     b.sdbKeepLight = true
 
@@ -949,33 +948,64 @@ local function MakeSwatch(parent, key, i)
     return b
 end
 
-local function MakeSwatches(parent)
-    local f = CreateFrame("Frame", nil, parent)
-    f:SetSize(#ORDER * SW_W + (#ORDER - 1) * SW_GAP, SW_H)
-    local caption = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    caption:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -6)
-    f.tiles = {}
-    for i, key in ipairs(ORDER) do f.tiles[i] = MakeSwatch(f, key, i) end
+-- Every row or grid of swatches built so far (the Options row, the Setup Guide's grid): a style change marks them all
+local swatchSets = {}
 
-    function S.SyncSwatches()
-        local cur = S.GetStyle()
-        for _, b in ipairs(f.tiles) do
-            b.sdbSel = (b.styleKey == cur)
-            b:SetAlpha(S.CheckStyle(b.styleKey) and 1 or 0.35)
-            PaintSwatch(b)
+local function SyncSet(f)
+    local cur = S.GetStyle()
+    for _, b in ipairs(f.tiles) do
+        b.sdbSel = (b.styleKey == cur)
+        b:SetAlpha(S.CheckStyle(b.styleKey) and 1 or 0.35)
+        PaintSwatch(b)
+        if b.label then
+            if b.sdbSel then b.label:SetTextColor(1, 0.82, 0) else b.label:SetTextColor(1, 1, 1) end
         end
-        caption:SetText("Window style: " .. S.Label(cur))
     end
-    f:SetScript("OnShow", S.SyncSwatches)
-    S.SyncSwatches()
-    S.swatches = f
+    if f.caption then f.caption:SetText("Window style: " .. S.Label(cur)) end
+end
+
+function S.SyncSwatches()
+    for _, f in ipairs(swatchSets) do SyncSet(f) end
+end
+
+-- opts = nil: one row of small tiles with a caption under it (Options). opts = { w, h, gap, perRow }: a grid of
+-- bigger tiles, each with its style's name under it (the name takes 16 units below each tile).
+local function MakeSwatches(parent, opts)
+    local f = CreateFrame("Frame", nil, parent)
+    local w, h = opts and opts.w or SW_W, opts and opts.h or SW_H
+    local gap = opts and opts.gap or SW_GAP
+    local perRow = opts and opts.perRow or #ORDER
+    local rowH = opts and (h + 16 + gap) or h
+    f.tiles = {}
+    for i, key in ipairs(ORDER) do
+        local b = MakeSwatch(f, key, w, h)
+        local r, k = math.floor((i - 1) / perRow), (i - 1) % perRow
+        b:SetPoint("TOPLEFT", f, "TOPLEFT", k * (w + gap), -r * rowH)
+        if opts then
+            b.label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            b.label:SetPoint("TOP", b, "BOTTOM", 0, -3)
+            b.label:SetWidth(w + gap)
+            b.label:SetWordWrap(false)
+            b.label:SetText(STYLES[key].label)
+        end
+        f.tiles[i] = b
+    end
+    local rows = math.ceil(#ORDER / perRow)
+    f:SetSize(math.min(#ORDER, perRow) * (w + gap) - gap, rows * rowH - (opts and gap or 0))
+    if not opts then
+        f.caption = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        f.caption:SetPoint("TOPLEFT", f, "BOTTOMLEFT", 0, -6)
+    end
+    f:SetScript("OnShow", function(self) SyncSet(self) end)
+    swatchSets[#swatchSets + 1] = f
+    SyncSet(f)
     return f
 end
 
 -- Returns the row of swatches (about 28 + 19 units high: the tiles and the caption), or nil if it could not be
--- built (the Options window then leaves the row out).
-function S.BuildSwatches(parent)
-    local ok, f = pcall(MakeSwatches, parent)
+-- built (the Options window then leaves the row out). With opts, a grid of bigger named tiles (see MakeSwatches).
+function S.BuildSwatches(parent, opts)
+    local ok, f = pcall(MakeSwatches, parent, opts)
     if ok and f then return f end
 end
 

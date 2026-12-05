@@ -11,7 +11,10 @@ local addonName, SDB = ...
 --   4. a spell on card 1 (or the card the user picks): the main window and the Spell Browser open, and the guide makes
 --      the change live by itself as soon as the card holds something;
 --   5. pressing that card's button;
---   6. showing and hiding the real SpellPad with the Workshop button (which glows meanwhile), then a finish screen.
+--   6. showing and hiding the real SpellPad with the Workshop button (which glows meanwhile);
+--   7-9. optional finishing touches: where the main window's tabs go, the window style, what hides in combat. Each
+--      choice changes the real setting at once (the windows themselves are the preview); Skip Step puts back what
+--      the step changed. Then a finish screen.
 -- The finish screen can open one more screen: pick two buttons (by clicking the demo pad or pressing the keypad button)
 -- for !PAGE Forward and !PAGE Backward, then add a page with a demo + button. Only blank cards are ever used.
 -- Each step is one action, and the tests move on by themselves because the addon sees every key arrive (the secure card
@@ -44,8 +47,9 @@ local Chat = SDB.Chat
 SDB.Setup = SDB.Setup or {}
 local G = SDB.Setup
 G.FRAME_NAME = "GalleonSetupGuideFrame"
-G.STEPS = 6
-local PAD_STEP = G.STEPS        -- show or hide the SpellPad
+G.STEPS = 9
+local PAD_STEP = 6              -- show or hide the SpellPad
+local TABS_STEP, STYLE_STEP, COMBAT_STEP = 7, 8, 9 -- the optional finishing touches
 local FINISH = G.STEPS + 1
 local PG = FINISH + 1           -- the optional page-buttons screen, reached from the finish screen
 
@@ -589,6 +593,8 @@ local function GoTo(step)
         st.fired = false
     elseif step == PAD_STEP then
         EnterPadStep()
+    elseif step >= TABS_STEP and step <= COMBAT_STEP then
+        G.EnterTouch(step)
     elseif step == PG then
         st.pg, st.pgSlots, st.repick, st.repickSlot = 1, {}, nil, nil
         MakePageOneActive()
@@ -1097,6 +1103,268 @@ local function BuildColumn(f)
     f.col = col
 end
 
+-- ---------------------------------------------------------------
+-- Finishing touches (steps 7 to 9): tabs, window style, combat
+-- ---------------------------------------------------------------
+-- Every click changes the real, account-wide setting through the same calls Options uses, and ticks the Options
+-- control that shows it (Options only reads its controls when it is built or opened).
+local TOUCH_TOP = -122
+
+-- the combat step's checkboxes: the setting, the Options checkbox that shows it, the label and the tooltip line
+local COMBAT_OPTS = {
+    { key = "autoHideCombat", box = "GalleonAutoHideToggle", label = "Close main window in combat",
+      tip = "Closes SpellPad Studio when a fight starts." },
+    { key = "matrixHideCombat", box = "GalleonMopCombatHide", label = "Hide SpellPad in combat",
+      tip = "Hides the SpellPad during a fight. With Always show SpellPad on, it comes back when the fight ends." },
+    { key = "matrixAlwaysShow", box = "GalleonMopAlways", label = "Always show SpellPad",
+      tip = "Keeps the SpellPad on the screen, also after a loading screen." },
+}
+
+local function Flag(v) return v and true or false end
+
+local function SetCombatOption(o, on)
+    on = Flag(on)
+    SDB.db[o.key] = on
+    local box = _G[o.box]
+    if box then box:SetChecked(on) end
+    if o.key == "matrixAlwaysShow" and on and not PadShown() then SDB.ToggleSpellPad(true) end
+end
+
+local function SetThick(on)
+    if not SDB.Skin then return end
+    SDB.Skin.SetThick(on)
+    local box = _G["GalleonThickFrameToggle"]
+    if box then box:SetChecked(SDB.Skin.ThickOn()) end
+end
+
+-- the settings a finishing touch can change, as they are now
+local function TouchState(step)
+    local db = SDB.db
+    if step == TABS_STEP then
+        return { pos = SDB.Tabs and SDB.Tabs.Position(), icons = SDB.Tabs and SDB.Tabs.IconsOnly() }
+    elseif step == STYLE_STEP then
+        return { style = SDB.Skin and SDB.Skin.GetStyle(), thick = SDB.Skin and SDB.Skin.ThickOn() }
+    end
+    local s = {}
+    for _, o in ipairs(COMBAT_OPTS) do s[o.key] = Flag(db[o.key]) end
+    return s
+end
+
+-- remembered on opening the step, so Skip Step can put it back; the tab step opens the main window to show its tabs
+function G.EnterTouch(step)
+    st.touchStart = st.touchStart or {}
+    st.touchStart[step] = TouchState(step)
+    if step == TABS_STEP and not InCombat() and SDB.OpenMainWindow then SDB.OpenMainWindow() end
+end
+
+function G.RestoreTouch(step)
+    local was = st.touchStart and st.touchStart[step]
+    if not was then return end
+    local now = TouchState(step)
+    if step == TABS_STEP and SDB.Tabs then
+        if now.pos ~= was.pos then SDB.Tabs.SetPosition(was.pos) end
+        if now.icons ~= was.icons then SDB.Tabs.SetIconsOnly(was.icons) end
+    elseif step == STYLE_STEP and SDB.Skin then
+        if now.style ~= was.style then SDB.Skin.SetStyle(was.style) end
+        if now.thick ~= was.thick then SetThick(was.thick) end
+    elseif step == COMBAT_STEP then
+        for _, o in ipairs(COMBAT_OPTS) do
+            if now[o.key] ~= was[o.key] then SetCombatOption(o, was[o.key]) end
+        end
+    end
+end
+
+-- one string for all the settings above: the guide redraws when Options changes one of them meanwhile
+function G.TouchSignature()
+    local t, s, c = TouchState(TABS_STEP), TouchState(STYLE_STEP), TouchState(COMBAT_STEP)
+    local sig = tostring(t.pos) .. tostring(t.icons) .. tostring(s.style) .. tostring(s.thick)
+    for _, o in ipairs(COMBAT_OPTS) do sig = sig .. tostring(c[o.key]) end
+    return sig
+end
+
+local function HookTip(frame, title, line)
+    frame:HookScript("OnEnter", function(self)
+        SDB.Tip.Begin(self, "ANCHOR_RIGHT", title, "control")
+        SDB.Tip.Line(line)
+        SDB.Tip.Done()
+    end)
+    frame:HookScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local function AccountNote(s)
+    local note = Text(s, "GameFontDisableSmall", -500)
+    note:ClearAllPoints()
+    note:SetPoint("BOTTOMLEFT", s, "BOTTOMLEFT", 20, 62)
+    note:SetText("These settings are for every character on this account.")
+end
+
+-- a small picture of a window for the combat step: a solid outline while it stays, dashed while a fight hides it
+local function MiniWindow(parent, w, h, label)
+    local b = CreateFrame("Frame", nil, parent)
+    b:SetSize(w, h)
+    b.solid = CreateFrame("Frame", nil, b, "BackdropTemplate")
+    b.solid:SetAllPoints(b)
+    SDB.UI.FlatBackdrop(b.solid, { 0.17, 0.17, 0.19, 1 }, { 0.58, 0.58, 0.62, 1 }, SDB.UI.OnePixel(b.solid))
+    b.solid.sdbKeepLight = true
+    local on = b.solid:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    on:SetPoint("CENTER", 0, 0)
+    on:SetText(label)
+    b.dashed = CreateFrame("Frame", nil, b)
+    b.dashed:SetAllPoints(b)
+    SDB.UI.Dashed(b.dashed, w, h, 0.5, 0.5, 0.52, 0.7)
+    local off = b.dashed:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    off:SetPoint("CENTER", 0, 0)
+    off:SetText(label)
+    function b:SetGone(gone)
+        self.solid:SetShown(not gone)
+        self.dashed:SetShown(gone and true or false)
+    end
+    return b
+end
+
+local function BuildTouches(f)
+    -- step 7: where the tabs go (pictures of the main window) and how they look
+    local s7 = StepFrame(f)
+    f["s" .. TABS_STEP] = s7
+    local TILE_GAP = 10
+    local TILE_W = math.floor((CW - 2 * TILE_GAP) / 3)
+    local TILES = {
+        { "below", "Below", "Tabs Below the Window", "Every window one click away, on tabs under the main window." },
+        { "left", "Left", "Tabs on the Left", "The tabs run down the main window's left side. Audit, the Arsenal and the SpellPad move out of their way." },
+        { "off", "Off", "No Tabs", "The windows open from the Workshop buttons, the Options gear and the Tools menu." },
+    }
+    s7.tiles = {}
+    for i, t in ipairs(TILES) do
+        local b = SDB.UI.TabsTile(s7, t[2], TILE_W, 76, t[1])
+        b:SetPoint("TOPLEFT", s7, "TOPLEFT", 20 + (i - 1) * (TILE_W + TILE_GAP), TOUCH_TOP)
+        b:SetScript("OnClick", function()
+            if SDB.Tabs and not InCombat() then SDB.Tabs.SetPosition(t[1]) end
+            G.Refresh()
+        end)
+        HookTip(b, t[3], t[4])
+        s7.tiles[i] = b
+    end
+    local lookY = TOUCH_TOP - 76 - 18
+    s7.lookLabel = Text(s7, "GameFontHighlight", lookY - 4, 120)
+    s7.lookLabel:SetText("Tab look")
+    s7.icons = SDB.UI.ChoiceChip(s7, "Icons", 56, 22)
+    s7.icons:SetPoint("TOPRIGHT", s7, "TOPLEFT", 20 + CW, lookY)
+    s7.both = SDB.UI.ChoiceChip(s7, "Icons and Names", 112, 22)
+    s7.both:SetPoint("RIGHT", s7.icons, "LEFT", -6, 0)
+    s7.icons:SetScript("OnClick", function()
+        if SDB.Tabs then SDB.Tabs.SetIconsOnly(true) end
+        G.Refresh()
+    end)
+    s7.both:SetScript("OnClick", function()
+        if SDB.Tabs then SDB.Tabs.SetIconsOnly(false) end
+        G.Refresh()
+    end)
+    HookTip(s7.both, "Icons and Names", "Each tab shows its icon and its name.")
+    HookTip(s7.icons, "Icons Only", "Smaller tabs. Hover over one to see its name.")
+    AccountNote(s7)
+
+    -- step 8: the window style tiles (Skin.lua builds them, like the row in Options) and the thick border (Retail)
+    local s8 = StepFrame(f)
+    f["s" .. STYLE_STEP] = s8
+    local grid = SDB.Skin and SDB.Skin.BuildSwatches(s8, { w = 86, h = 44, gap = 12, perRow = 4 })
+    local below = TOUCH_TOP
+    if grid then
+        grid:SetPoint("TOPLEFT", s8, "TOPLEFT", 20, TOUCH_TOP)
+        below = TOUCH_TOP - (grid:GetHeight() or 132) - 14
+    end
+    if SDB.Skin and SDB.Skin.ThickAvailable() then
+        s8.thick = SDB.UI.CheckButton(s8, nil, "Thick window border")
+        s8.thick:SetPoint("TOPLEFT", s8, "TOPLEFT", 20, below)
+        s8.thick:SetScript("OnClick", function(self)
+            SetThick(self:GetChecked() and true or false)
+            G.Refresh()
+        end)
+        HookTip(s8.thick, "Thick Window Border", "Draws the window styles inside the thick metal frame of the game's own dialog windows.")
+    end
+    AccountNote(s8)
+
+    -- step 9: what a fight hides, with a picture of what goes away at the pull
+    local s9 = StepFrame(f)
+    f["s" .. COMBAT_STEP] = s9
+    s9.checks = {}
+    for i, o in ipairs(COMBAT_OPTS) do
+        local cb = SDB.UI.CheckButton(s9, nil, o.label)
+        cb:SetPoint("TOPLEFT", s9, "TOPLEFT", 20, TOUCH_TOP - (i - 1) * 30)
+        cb:SetScript("OnClick", function(self)
+            SetCombatOption(o, self:GetChecked())
+            G.Refresh()
+        end)
+        HookTip(cb, o.label, o.tip)
+        cb.opt = o
+        s9.checks[i] = cb
+    end
+    local pic = SDB.UI.Panel(s9, "inset")
+    pic:SetSize(150, 92)
+    pic:SetPoint("TOPRIGHT", s9, "TOPLEFT", 20 + CW, TOUCH_TOP)
+    local picHead = pic:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    picHead:SetPoint("TOP", pic, "TOP", 0, -7)
+    picHead:SetText("At the pull")
+    s9.mainBox = MiniWindow(pic, 70, 38, "Main window")
+    s9.mainBox:SetPoint("TOPLEFT", pic, "TOPLEFT", 10, -24)
+    s9.padBox = MiniWindow(pic, 52, 38, "SpellPad")
+    s9.padBox:SetPoint("LEFT", s9.mainBox, "RIGHT", 8, 0)
+    local picFoot = pic:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    picFoot:SetPoint("BOTTOM", pic, "BOTTOM", 0, 8)
+    picFoot:SetText("Dashed: hidden in a fight")
+    AccountNote(s9)
+end
+
+-- the finishing touches' heads, texts and controls, as the settings are now
+function G.RefreshTouch(f, step)
+    local s = f["s" .. step]
+    if step == TABS_STEP then
+        f.head:SetText("Where do your tabs go?")
+        f.body:SetText("Tabs open each window with one click. Your main window changes as you pick.")
+        local pos = SDB.Tabs and SDB.Tabs.Position() or "below"
+        local icons = SDB.Tabs and SDB.Tabs.IconsOnly() or false
+        for _, b in ipairs(s.tiles) do b:SetChosen(b.where == pos) end
+        s.both:SetSelected(not icons)
+        s.icons:SetSelected(icons)
+        local on = pos ~= "off"
+        for _, chip in ipairs({ s.both, s.icons }) do
+            chip:SetEnabled(on)
+            chip:SetAlpha(on and 1 or 0.45)
+        end
+        s.lookLabel:SetAlpha(on and 1 or 0.45)
+    elseif step == STYLE_STEP then
+        f.head:SetText("Pick a window style")
+        f.body:SetText("Every SpellPad Studio window changes as you click, this one too. The SpellPad keeps its own look.")
+        if SDB.Skin then SDB.Skin.SyncSwatches() end
+        if s.thick then s.thick:SetChecked(SDB.Skin.ThickOn()) end
+    else
+        f.head:SetText("What happens in combat?")
+        f.body:SetText("Your keys always work in a fight. These only choose what stays on the screen.")
+        for _, cb in ipairs(s.checks) do cb:SetChecked(Flag(SDB.db[cb.opt.key])) end
+        s.mainBox:SetGone(SDB.db.autoHideCombat)
+        s.padBox:SetGone(SDB.db.matrixHideCombat)
+    end
+end
+
+-- the Your Setup column's answers for the finishing touches
+local function TabsAnswer()
+    if not SDB.Tabs then return "" end
+    local pos = SDB.Tabs.Position()
+    if pos == "off" then return "Off" end
+    return (pos == "left" and "Left" or "Below") .. (SDB.Tabs.IconsOnly() and ", icons" or ", names")
+end
+
+local function StyleAnswer()
+    return SDB.Skin and SDB.Skin.Label(SDB.Skin.GetStyle()) or ""
+end
+
+local function CombatAnswer()
+    local w, p = SDB.db.autoHideCombat, SDB.db.matrixHideCombat
+    if w and p then return "Both hide" end
+    if w then return "Window closes" end
+    if p then return "SpellPad hides" end
+    return "Both stay"
+end
+
 local function Build()
     if G.frame then return G.frame end
     local f = CreateFrame("Frame", G.FRAME_NAME, UIParent, "BackdropTemplate")
@@ -1155,6 +1423,8 @@ local function Build()
             SDB.Tip.Line("Leaves your pages as they are and goes on.")
         elseif st.step == 4 then
             SDB.Tip.Line("Goes on without a spell on a card, and skips pressing it too.")
+        elseif st.step >= TABS_STEP then
+            SDB.Tip.Line("Puts back what this step changed and goes on.")
         else
             SDB.Tip.Line("Goes on without this step.")
         end
@@ -1367,6 +1637,8 @@ local function Build()
     end)
     pg.add:HookScript("OnLeave", function() GameTooltip:Hide() end)
 
+    BuildTouches(f)
+
     -- bottom row: one red button per view
     f.leftBtn = SDB.UI.Button(f, "secondary", "Not Now", 100, 26)
     f.leftBtn:SetPoint("BOTTOMLEFT", 20, 14)
@@ -1461,6 +1733,14 @@ local function Build()
         if st.step == 4 and not paused then G.WatchCard() end
         -- the SpellPad can also be shown or hidden outside the guide: its buttons here follow
         if (st.step == 2 or st.step == PAD_STEP) and PadShown() ~= st.padShown then G.Refresh() end
+        -- so do the finishing touches, when Options changes one of their settings meanwhile
+        if st.step >= TABS_STEP and st.step <= COMBAT_STEP then
+            local sig = G.TouchSignature()
+            if sig ~= st.touchSig then
+                st.touchSig = sig
+                G.Refresh()
+            end
+        end
     end)
 
     f:SetScript("OnShow", function()
@@ -1474,6 +1754,7 @@ local function Build()
         st.reached, st.skipped, st.skipping = 1, {}, false
         st.testLit, st.testTotal, st.pressed = nil, nil, nil
         st.pgSlots = {}
+        st.touchStart, st.touchSig = {}, nil
         f.pause:SetShown(InCombat())
         if SDB.KeyTest then SDB.KeyTest.onKey = G.OnKey end
         G.Refresh()
@@ -1523,10 +1804,11 @@ function G.LeaveStep(old, new)
 end
 
 -- Skip Step: on to the next step without doing this one. Step 1 leaves the pages as they are (a size picked but not
--- applied is dropped); step 4 also skips step 5, which presses the card step 4 fills.
+-- applied is dropped); step 4 also skips step 5, which presses the card step 4 fills; a finishing touch puts back
+-- the settings it had when the step was opened.
 function G.Skip()
     local step = st.step
-    if step < 1 or step > PAD_STEP or InCombat() then return end
+    if step < 1 or step > G.STEPS or InCombat() then return end
     local nextStep = step + 1
     if step == 1 then
         ReadPage1()
@@ -1534,6 +1816,8 @@ function G.Skip()
     elseif step == 4 then
         nextStep = PAD_STEP
         st.skipped[5] = true
+    elseif step >= TABS_STEP then
+        G.RestoreTouch(step)
     end
     st.skipped[step] = true
     st.skipping = true
@@ -1563,6 +1847,10 @@ local function FindLater(step)
         return tabs and "Find this later in the Arsenal tab or Workshop > Arsenal." or "Find this later in Workshop > Arsenal."
     elseif step == PAD_STEP then
         return tabs and "Find this later in the SpellPad tab or Workshop > SpellPad." or "Find this later in Workshop > SpellPad."
+    elseif step == TABS_STEP or step == STYLE_STEP then
+        return "Find this later in Options > General > Windows."
+    elseif step == COMBAT_STEP then
+        return "Find this later in Options > General > Behavior and Options > SpellPad > Visibility."
     end
     return ""
 end
@@ -1614,8 +1902,8 @@ local function CardAnswer()
     return text
 end
 
--- One row per step. step 3 of the tabs pass adds its finishing-touches rows to this list.
--- answer() = the row's value text; hidden() = the row is left out; indent / gap = layout.
+-- One row per step. answer() = the row's value text; hidden() = the row is left out; indent / gap = layout;
+-- header = a grey title row that is not a step.
 G.SETUP_ROWS = {
     { step = 1, label = "Buttons", answer = function()
         if st.step ~= 1 then return LiveShape() end
@@ -1651,6 +1939,19 @@ G.SETUP_ROWS = {
     { step = PAD_STEP, label = "SpellPad", answer = function()
         if st.skipped[PAD_STEP] and st.step ~= PAD_STEP then return "Skipped" end
         return PadShown() and "Shown" or "Hidden"
+    end },
+    { header = true, label = "Finishing Touches", gap = true },
+    { step = TABS_STEP, label = "Tabs", indent = true, answer = function()
+        if st.skipped[TABS_STEP] and st.step ~= TABS_STEP then return "Skipped" end
+        return TabsAnswer()
+    end },
+    { step = STYLE_STEP, label = "Window Style", indent = true, answer = function()
+        if st.skipped[STYLE_STEP] and st.step ~= STYLE_STEP then return "Skipped" end
+        return StyleAnswer()
+    end },
+    { step = COMBAT_STEP, label = "Combat", indent = true, answer = function()
+        if st.skipped[COMBAT_STEP] and st.step ~= COMBAT_STEP then return "Skipped" end
+        return CombatAnswer()
     end },
     { step = FINISH, label = "Finish", gap = true, answer = function() return "" end },
     { step = PG, label = "Page Buttons", indent = true, answer = function()
@@ -1721,9 +2022,11 @@ function G.RefreshColumn(f)
             b:ClearAllPoints()
             b:SetPoint("TOPLEFT", col, "TOPLEFT", 0, y)
             y = y - ROW_H
-            local current = row.step == st.step
+            local current = row.step ~= nil and row.step == st.step
             local reached
-            if row.step == PG then
+            if row.header then
+                reached = false
+            elseif row.step == PG then
                 reached = st.reached >= FINISH -- an extra screen, opened from the finish screen
             else
                 reached = row.step <= st.reached
@@ -1763,7 +2066,11 @@ function G.Refresh()
         total = G.STEPS - 1
         if step > 2 then shown = step - 1 end
     end
-    f.stepText:SetText(step <= G.STEPS and ("Step " .. shown .. " of " .. total) or "")
+    local counter = ""
+    if step <= G.STEPS then
+        counter = "Step " .. shown .. " of " .. total .. (step >= TABS_STEP and ", optional" or "")
+    end
+    f.stepText:SetText(counter)
     local wide = G.ColumnFits(f)
     if wide ~= f.wide then
         f.wide = wide
@@ -1773,7 +2080,7 @@ function G.Refresh()
     local trackW = (wide and FULL_W or W) - 40
     local frac = step <= G.STEPS and (shown / total) or 1
     f.progressFill:SetWidth(math.max(1, math.floor(trackW * frac + 0.5)))
-    f.skip:SetShown(step <= PAD_STEP)
+    f.skip:SetShown(step <= G.STEPS)
     f.findLater:SetText(FindLater(step))
     f.midBtn:Hide()
     f.nextBtn:SetText("Next")
@@ -1781,7 +2088,7 @@ function G.Refresh()
     f.leftBtn:SetText(step == 1 and "Not Now" or "Back")
     f.leftBtn:SetShown(step ~= FINISH)
     f.nextBtn:SetEnabled(true)
-    f.pad:SetShown(step ~= FINISH and step ~= PAD_STEP)
+    f.pad:SetShown(step < PAD_STEP or step == PG)
     st.padShown = PadShown()
     G.GlowWorkshop(step == PAD_STEP)
     f.pad:ClearAllPoints()
@@ -1968,6 +2275,9 @@ function G.Refresh()
             s6.toggle:UnlockHighlight()
             s6.toggle:SetText("SpellPad")
         end
+
+    elseif step >= TABS_STEP and step <= COMBAT_STEP then
+        G.RefreshTouch(f, step)
 
     elseif step == PG then
         local pgf = f["s" .. PG]
