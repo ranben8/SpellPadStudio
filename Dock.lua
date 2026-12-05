@@ -106,7 +106,9 @@ function D.PointFor(frame)
     if not main then return nil end
     local r = Ratio(main, frame)
     if D.Side(frame) == "left" then
-        return "TOPRIGHT", main, "TOPLEFT", -D.SIDE_GAP * r, 0
+        -- window tabs down the main window's left side push the left column out by their width (Tabs.lua)
+        local tabs = SDB.Tabs and SDB.Tabs.LeftWidth and SDB.Tabs.LeftWidth() or 0
+        return "TOPRIGHT", main, "TOPLEFT", -(D.SIDE_GAP + tabs) * r, 0
     elseif D.Side(frame) == "right" then
         return "TOPLEFT", main, "TOPRIGHT", D.SIDE_GAP * r, 0
     end

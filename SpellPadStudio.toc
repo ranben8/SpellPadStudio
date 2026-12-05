@@ -54,6 +54,7 @@ Audit.lua
 ImportPreview.lua
 MacroFont.lua
 WindowToggle.lua
+Tabs.lua
 Diagnostics.lua
 Help.lua
 SettingsPage.lua

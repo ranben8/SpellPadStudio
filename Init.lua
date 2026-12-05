@@ -742,6 +742,7 @@ SDB.OPTION_DEFAULTS = {
     matrixAlwaysShow = false, matrixScale = 1.0, matrixBackdropOpacity = 1.0, matrixHideBackdrop = false,
     matrixHideEmpty = false, matrixHideCombat = false, matrixNoTooltips = false, matrixMouseoverFade = false,
     matrixFadeOpacity = 0.25, matrixChangeGlow = true, matrixKeyFlash = true, matrixIconStrength = 0.5,
+    tabPosition = "below",
 }
 SDB.OPTION_KEYS = {
     opacity = true, uiScale = true, hideMinimap = true, autoHideCombat = true, lockWindows = true,
@@ -758,6 +759,8 @@ SDB.OPTION_KEYS = {
     matrixRangeColor = true, matrixManaColor = true, matrixUnusableColor = true,
     matrixCueRange = true, matrixCueMana = true, matrixCueUnusable = true,
     matrixIconMode = true, matrixIconStrength = true,
+    -- The main window's tabs (Tabs.lua): "below", "left" or "off"; tabStyle "icons" = icons only
+    tabPosition = true, tabStyle = true,
 }
 
 local OPTIONS_MT = {

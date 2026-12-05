@@ -478,6 +478,7 @@ local function OptionsBody(win)
                 AddTiles(g, ctl.style)
                 AddCheck(g, ctl.thick) -- nil on Forever
                 AddCheck(g, ctl.lockWin)
+                if SDB.Tabs then SDB.Tabs.FillOptions(g, PAD) end -- the main window's tabs: two rows of chips
                 g.cur = g.cur + 4
                 AddButton(g, win.resetPositionsBtn, 190, 24)
             end },

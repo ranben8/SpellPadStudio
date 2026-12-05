@@ -7159,4 +7159,7 @@ function SDB.BuildUI()
         local currentMatFrame = _G["GalleonBridgeMatrixFrame"]
         if currentMatFrame then SDB.ApplyLSMToFrame(currentMatFrame) end
     end
+
+    -- the window tabs (Tabs.lua) call the Workshop buttons and window helpers made above
+    if SDB.Tabs then SDB.Tabs.Attach(configWindow) end
 end

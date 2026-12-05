@@ -138,7 +138,9 @@ function SDB.DockMatrix()
     if left and bottom then
         local ms, cs = matrixWindow:GetEffectiveScale(), cw:GetEffectiveScale()
         if ms and ms > 0 and cs then
-            matrixWindow:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", left * cs / ms - 14, bottom * cs / ms) -- 14: the skinned main window's frame overhangs 8 px on its left
+            -- window tabs down the main window's left side (Tabs.lua) push the pad out by their width
+            local tabs = SDB.Tabs and SDB.Tabs.LeftWidth and SDB.Tabs.LeftWidth() or 0
+            matrixWindow:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", (left - tabs) * cs / ms - 14, bottom * cs / ms) -- 14: the skinned main window's frame overhangs 8 px on its left
             SDB.matrixDocked = true
             return true
         end
