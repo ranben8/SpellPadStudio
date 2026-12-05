@@ -329,6 +329,7 @@ local function NewPadButton(f)
         SDB.Tip.Done()
     end)
     b:SetScript("OnClick", function(self) G.OnPadClick(self.index) end)
+    SDB.UI.AddClickSound(b)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return b
 end
@@ -439,6 +440,7 @@ local function DrawPad(f, keys, cols, lit, focus)
         b.index, b.key = i, keys[i] or ""
         b.role = st.step == PG and (st.pgSlots[i] or (st.repickSlot == i and st.repick)) or nil
         b.mono = st.step == PG and st.repickSlot == i and st.repick and true or nil
+        b.sdbQuiet = st.step ~= PG -- the spots only take clicks on the page-buttons screen
         b:Show()
         StylePadButton(b, s, b.key, lit and lit[i], focus == i)
     end
@@ -1145,6 +1147,7 @@ local function Build()
     skipText:SetText("Skip Step")
     skip:SetSize(math.max(50, math.ceil(skipText:GetStringWidth() or 0)) + 4, 16)
     skip:SetScript("OnClick", function() G.Skip() end)
+    SDB.UI.AddClickSound(skip)
     skip:SetScript("OnEnter", function(self)
         skipText:SetTextColor(1, 1, 1)
         SDB.Tip.Begin(self, "ANCHOR_RIGHT", "Skip Step", "control")
@@ -1687,6 +1690,7 @@ local function NewColumnRow(col)
     b:SetScript("OnClick", function(self)
         if self.canGo then G.JumpTo(self.step) end
     end)
+    SDB.UI.AddClickSound(b)
     b:SetScript("OnEnter", function(self)
         local answer = self.answer:GetText() or ""
         if not self.canGo and answer == "" then return end
@@ -1727,6 +1731,7 @@ function G.RefreshColumn(f)
             b.step, b.labelText = row.step, row.label
             b.canGo = reached and not current
             b.hl:SetAlpha(b.canGo and 1 or 0)
+            b.sdbQuiet = not b.canGo
             b.label:ClearAllPoints()
             b.label:SetPoint("LEFT", b, "LEFT", row.indent and 20 or 8, 0)
             b.label:SetText(row.label)

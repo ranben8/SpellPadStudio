@@ -743,8 +743,11 @@ function S.Apply(frame, opts)
         local watch = CreateFrame("Frame", nil, frame)
         st.watch = watch
         local waited = 0
+        -- the menu open / close sounds; the main window plays its own
+        local isMain = SDB.Dock and SDB.Dock.IsMain and SDB.Dock.IsMain(frame)
         watch:SetScript("OnShow", function()
             waited = 0
+            if not isMain and SDB.UI and SDB.UI.WindowSound then SDB.UI.WindowSound(true) end
             -- window docking (Dock.lua): close the other docked windows and dock under the main window's title bar
             if SDB.Dock and SDB.Dock.OnShow then SDB.Dock.OnShow(frame) end
             -- a "/spellpad reset" made before this window existed: place it now, after any saved position was restored
@@ -756,6 +759,7 @@ function S.Apply(frame, opts)
             end
         end)
         watch:SetScript("OnHide", function()
+            if not isMain and SDB.UI and SDB.UI.WindowSound then SDB.UI.WindowSound(false) end
             if SDB.Dock and SDB.Dock.OnHide then SDB.Dock.OnHide(frame) end
         end)
         watch:SetScript("OnUpdate", function(self, elapsed)

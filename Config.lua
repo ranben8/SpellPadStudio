@@ -2732,7 +2732,7 @@ function SDB.BuildUI()
 
     -- The Options gear of the sidebar footer: opens the Options window over the main window, or closes it
     function configWindow.ToggleOptions()
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
+        -- no sound here: the Options window plays its own open / close sound (Skin.lua)
         local optWin = _G["GalleonBridgeOptionsFrame"]
         local profWin = _G["GalleonBridgeProfilesFrame"]
         local plWin = _G["GalleonBridgePageLogicFrame"]

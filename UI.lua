@@ -59,6 +59,37 @@ local function Note(part, variant)
 end
 
 -- ---------------------------------------------------------------
+-- Sounds
+-- ---------------------------------------------------------------
+-- One sound per click or window change, the same in every window: the click sound of the main window, and the
+-- game's menu open / close sounds for the other windows. Many click handlers play a sound of their own, and a
+-- button can open or close a window, so a sound is skipped when anything already played one during this frame
+-- (GetTime() is the same all through one frame; SDB.lastSoundTime comes from the PlaySound hook in Init.lua).
+local SOUND_CLICK = SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856
+local SOUND_OPEN = SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850
+local SOUND_CLOSE = SOUNDKIT and SOUNDKIT.IG_MAINMENU_CLOSE or 851
+
+local function PlayOnce(kit)
+    if not PlaySound or SDB.lastSoundTime == GetTime() then return end
+    PlaySound(kit)
+end
+
+-- the click sound, unless this click already made one
+function U.ClickSound() PlayOnce(SOUND_CLICK) end
+
+-- a window other than the main window opened (true) or closed: the menu sounds
+function U.WindowSound(open) PlayOnce(open and SOUND_OPEN or SOUND_CLOSE) end
+
+-- gives a button the click sound; PostClick runs after the button's own OnClick (and its sound, if any).
+-- b.sdbQuiet = true keeps a button silent (a list heading that does nothing).
+function U.AddClickSound(b)
+    if b and b.HookScript then
+        b:HookScript("PostClick", function(self) if not self.sdbQuiet then U.ClickSound() end end)
+    end
+    return b
+end
+
+-- ---------------------------------------------------------------
 -- Atlas helpers
 -- ---------------------------------------------------------------
 local AtlasInfo = SDB.AtlasInfo
@@ -533,6 +564,7 @@ function U.Button(parent, role, text, w, h)
     end
     b.sdbRole = role
     if text then b:SetText(text) end
+    U.AddClickSound(b)
     return b
 end
 
@@ -925,8 +957,12 @@ function U.Row(parent, w, h, opts)
     end
 
     -- a row that is only a heading (the Spell Browser's category lines) shows no hover look
-    function b:SetHover(on) hover:SetAlpha(on and 1 or 0) end
+    function b:SetHover(on)
+        hover:SetAlpha(on and 1 or 0)
+        self.sdbQuiet = not on -- a heading makes no click sound either
+    end
     function b:SetLabel(text) if self.label then self.label:SetText(text or "") end end
+    U.AddClickSound(b)
     return b
 end
 
@@ -1114,6 +1150,7 @@ function U.Check(parent, text)
     end
     b.label = fs
     if text then fs:SetText(text) end
+    U.AddClickSound(b)
     return b
 end
 
@@ -1334,6 +1371,7 @@ function U.Tabs(parent, names, onSelect)
         hl:SetAllPoints(b)
         hl:SetColorTexture(1, 1, 1, 0.06)
         b:SetScript("OnClick", function() bar:Select(i) end)
+        U.AddClickSound(b)
         bar.buttons[i] = b
         x = x + w + 2
     end
@@ -1444,6 +1482,7 @@ local function NewChip(parent, w, h)
     end
     b:SetScript("OnEnter", function(self) self.sdbHot = true; self:Apply(self.look) end)
     b:SetScript("OnLeave", function(self) self.sdbHot = false; self:Apply(self.look) end)
+    U.AddClickSound(b)
     return b
 end
 

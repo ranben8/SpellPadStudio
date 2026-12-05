@@ -32,7 +32,8 @@ local LEFT_X = 12     -- the strip's right edge, left of the main window's left 
 local LEFT_Y = 40     -- the first tab, under the main window's top edge (clear of the title bar)
 local TICK = 0.2      -- how often the lit tabs are checked: windows open and close from many places
 
-local function Sound() PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850) end
+-- a tab plays no sound of its own for a window: each window plays its open / close sound (Skin.lua), and a click
+-- that changes no window gets the tab chip's click sound
 
 local function Shown(name)
     local f = _G[name]
@@ -61,7 +62,6 @@ local TABS = {
         tip = "Back to your cards. Closes the windows that cover them.",
         lit = function() return #Covering() == 0 end,
         click = function()
-            Sound()
             for _, w in ipairs(Covering()) do
                 -- SpellPad Builder asks first when it has changes that were not applied
                 if not (w.sdbCloseRequest and w.sdbCloseRequest(w)) then w:Hide() end
@@ -73,7 +73,6 @@ local TABS = {
         click = function()
             local B = SDB.SpellBrowser
             if not B then return end
-            Sound()
             -- the Workshop button's pin: open = pinned, so a lit tab unpins and closes
             B.SetPinned(not Shown("GalleonSpellBrowserFrame"))
         end },
@@ -96,7 +95,6 @@ local TABS = {
         lit = function() return Shown("GalleonAuditFrame") end,
         click = function()
             if not SDB.Audit then return end
-            Sound()
             SDB.Audit.Toggle()
         end },
     { name = "Restore", icon = "Interface\\Icons\\INV_Misc_PocketWatch_01", close = "Click to close it.",
@@ -104,7 +102,6 @@ local TABS = {
         lit = function() return Shown("GalleonBridgeRestoreFrame") end,
         click = function()
             if not SDB.Snapshots then return end
-            Sound()
             SDB.Snapshots.Toggle()
         end },
     { name = "Share", title = "Import / Export", icon = "Interface\\Icons\\INV_Scroll_03", close = "Click to close it.",
@@ -112,7 +109,6 @@ local TABS = {
         lit = ShareShown,
         click = function()
             if ShareShown() then
-                Sound()
                 _G["GalleonBridgeProfilesFrame"]:Hide()
             elseif T.win and T.win.OpenProfiles then
                 T.win.OpenProfiles(2)
@@ -123,7 +119,6 @@ local TABS = {
         lit = function() return Shown("GalleonSetupGuideFrame") end,
         click = function()
             if not SDB.Setup then return end
-            Sound()
             SDB.Setup.Toggle()
         end },
 }

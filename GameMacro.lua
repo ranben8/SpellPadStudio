@@ -491,6 +491,7 @@ local function Build()
         local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
         cb:SetSize(24, 24)
         cb:SetPoint("TOPLEFT", 18, y)
+        SDB.UI.AddClickSound(cb)
         local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         fs:SetPoint("LEFT", cb, "RIGHT", 2, 0)
         return cb, fs

@@ -1208,8 +1208,7 @@ function B.CreateSidebarButton(sidebar, y)
     b:SetPoint("TOP", 0, y)
     B.sidebarBtn = b
     b:SetScript("OnClick", function()
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
-        B.SetPinned(not B.Pinned())
+        B.SetPinned(not B.Pinned()) -- the Arsenal plays its own open / close sound
     end)
     -- hooks, not SetScript: the secondary button draws its hover look from its own OnEnter / OnLeave
     b:HookScript("OnEnter", function(self)
@@ -1335,6 +1334,7 @@ local function BuildPopup()
         r.tag:SetPoint("RIGHT", -2, 0)
         r.idx = i
         r:SetScript("OnClick", function(self) AC.Accept(self.idx) end)
+        SDB.UI.AddClickSound(r)
         r:SetScript("OnEnter", function(self) AC.Select(self.idx) end)
         p.rows[i] = r
     end

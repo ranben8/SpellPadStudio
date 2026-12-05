@@ -1,5 +1,13 @@
 local addonName, SDB = ...
 
+-- Notes the time of every sound the game plays, so SDB.UI.ClickSound / WindowSound (UI.lua) play nothing when a
+-- click already made a sound in this frame. Installed first, before any file keeps PlaySound in a local, so their
+-- sounds are noted too. Changes no sound.
+SDB.lastSoundTime = -1
+if hooksecurefunc and PlaySound and GetTime then
+    hooksecurefunc("PlaySound", function() SDB.lastSoundTime = GetTime() end)
+end
+
 -- -------------------------------------------------------------
 -- Local API cache
 -- -------------------------------------------------------------

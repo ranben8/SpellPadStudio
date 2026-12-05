@@ -450,6 +450,7 @@ local function SlotButton(f, i)
     b.num:SetPoint("BOTTOMRIGHT", -3, 3)
     b:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square")
     b:SetScript("OnClick", function(self) C.Pick(self.slotIndex) end)
+    SDB.UI.AddClickSound(b)
     b:SetScript("OnEnter", function(self)
         local db = BrowseDb(f)
         local d = db and db.pages[f.selPage] and db.pages[f.selPage][self.slotIndex]

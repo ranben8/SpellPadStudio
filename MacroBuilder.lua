@@ -2070,8 +2070,7 @@ local function Build()
     lit:Hide()
     W.browser.sdbLit = lit
     W.browser:SetScript("OnClick", function()
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
-        M.ToggleArsenal()
+        M.ToggleArsenal() -- the Arsenal plays its own open / close sound
     end)
     Tip(W.browser, "Arsenal", "Shows or hides the Arsenal. Click a spell or item there to add it here. "
         .. "It opens with SpellPad Builder.", "Glows while the Arsenal is open.")
