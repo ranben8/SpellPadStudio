@@ -1,3 +1,25 @@
+# SpellPad Studio 1.6.6
+
+Tabs on the main window, and a setup guide that shows where you are and what you picked.
+
+## New
+
+- **Window tabs.** Tabs along the bottom of the main window, drawn like the game's own: Cards, Options, Restore and Share switch what the main window shows, and Arsenal, SpellPad, Audit and Guide open and close their windows. A tab's name turns gold while its window is open. In Options > General > Windows, `Tabs` puts them below the window, down its left side as icon tabs (Audit, the Arsenal and the SpellPad move out of their way) or turns them off, and `Tab look` picks icons only or icons and names. The Workshop buttons, the Options gear and the Tools menu still work as before.
+- **Finishing touches in the setup guide.** Three optional steps at the end pick the tabs, the window style and what happens in combat (`Close main window in combat`, `Hide SpellPad in combat`, `Always show SpellPad`). Each choice shows at once; `Skip Step` puts back what the step changed.
+
+## Changes
+
+- **The setup guide shows your progress.** A gold line shows how far along you are, and a `Your Setup` column lists every step with your answer; click a step you've done to go back to it. It folds away when the screen is too narrow for it. Every step has a `Skip Step` link and a grey line saying where to find that setting later in Options. Horizontal and Vertical are now picture tiles.
+- **Sounds.** Windows play the game's menu sounds when they open and close, and buttons, chips, tiles and checkboxes click, the same everywhere.
+
+## Known issues
+
+- A left-click on the minimap button plays two sounds at once.
+- An outfit card points at the outfit's place in your outfit list, so deleting or reordering outfits makes the card put on a different one. The game's own `/outfit` command works the same way.
+- With Num Lock on, Windows lets go of Shift before it sends a numpad digit or the decimal key, so `[mod:shift]` is never true on those keys. Such a card shows an orange note in its key tooltip. Turn Num Lock off, or use Ctrl or Alt, which work either way. The Num Lock card also switches Windows' Num Lock.
+- Importing a string into a numpad profile still warns about the string's own key conflicts, although the import gives every card a numpad key.
+- Forever has no mounts or dual specialization yet, so the Mounted context and the two Class Specializations entries are untested there.
+
 # SpellPad Studio 1.6.5
 
 Chat commands to show and hide the SpellPad, as asked for in the CurseForge comments.

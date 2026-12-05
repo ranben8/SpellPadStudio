@@ -54,6 +54,7 @@ SpellPad Studio is a second set of action bars that lives inside the addon.
 **Share and customize**
 - Export and import pages and profiles as text. Keep several profiles per account.
 - Save a card as a normal game macro.
+- Tabs on the main window, below it or down its side, open every window in one click.
 - 7 window styles, a macro font size slider and many SpellPad options.
 
 ## Getting started
