@@ -12,7 +12,6 @@ end
 -- Local API cache
 -- -------------------------------------------------------------
 local CreateFrame = CreateFrame
-local PlaySound = PlaySound
 local strtrim = strtrim
 local tostring = tostring
 local tonumber = tonumber
@@ -1305,7 +1304,7 @@ minimapBtn:SetScript("OnClick", function(self, button)
     if self.isDragging then return end
 
     if button == "LeftButton" then
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
+        -- no sound here: the main window plays its own as it opens and closes
         SDB.ToggleMainWindow() -- WindowToggle.lua: builds on first use, refuses what combat forbids
     elseif button == "RightButton" then
         SDB.ToggleSpellPad() -- WindowToggle.lua
@@ -1357,7 +1356,6 @@ if LibStub then
             icon = "Interface\\AddOns\\SpellPadStudio\\textures\\icon.tga",
             OnClick = function(_, button)
                 if button == "LeftButton" then
-                    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPEN or 850)
                     SDB.ToggleMainWindow()
                 elseif button == "RightButton" then
                     SDB.ToggleSpellPad() -- WindowToggle.lua
