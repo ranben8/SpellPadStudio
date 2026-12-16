@@ -99,6 +99,102 @@ local function ChargeInfo(spellID)
     return false
 end
 
+-- -------------------------------------------------------------
+-- Reagent spells
+-- -------------------------------------------------------------
+-- A spell that uses reagents (Teleport: Stormwind and its Rune of Teleportation) shows how many times it can
+-- still be cast, which is the reagent's count when each cast uses one. The game answers both questions itself,
+-- so no tooltip is read and no spell list is kept here.
+local function IsReagentSpell(spellID)
+    local v
+    if C_Spell and C_Spell.IsConsumableSpell then
+        v = C_Spell.IsConsumableSpell(spellID)
+    elseif IsConsumableSpell then
+        v = IsConsumableSpell(spellID)
+    end
+    if IsSecret(v) then return false end
+    return v and true or false
+end
+
+local function ReagentCasts(spellID)
+    if C_Spell and C_Spell.GetSpellCastCount then
+        return C_Spell.GetSpellCastCount(spellID)
+    elseif GetSpellCastCount then
+        return GetSpellCastCount(spellID)
+    elseif GetSpellCount then
+        return GetSpellCount(spellID)
+    end
+end
+
+-- Forever's Reagent Economy legacy talent (an account perk in the Legacy trees). The perk is found by the name
+-- the game gives its node, so another client language doesn't see it and keeps showing the count. The answer is
+-- read out of combat only and again when talents change or while the trees weren't readable yet.
+local ECONOMY_NAME = "reagent economy"
+local economy, economyDirty, economyRetryAt = false, true, 0
+
+local function NodeName(T, configID, info)
+    local entryID = info.activeEntry and info.activeEntry.entryID or (info.entryIDs and info.entryIDs[1])
+    local entry = entryID and T.GetEntryInfo(configID, entryID)
+    local def = entry and entry.definitionID and T.GetDefinitionInfo(entry.definitionID)
+    if not def then return nil end
+    local name = def.overrideName
+    if (not name or name == "") and def.spellID and C_Spell and C_Spell.GetSpellName then
+        name = C_Spell.GetSpellName(def.spellID)
+    end
+    if type(name) ~= "string" or IsSecret(name) then return nil end
+    return name
+end
+
+-- fn(name, rank, nodeID, treeKey) for every node of the Legacy trees named in Constants.LegacyConsts; false when
+-- the trees can't be read (Retail has none).
+local function EachLegacyNode(fn)
+    local T = C_Traits
+    local consts = Constants and Constants.LegacyConsts
+    if not (T and consts and T.GetConfigIDByTreeID and T.GetTreeNodes and T.GetNodeInfo and T.GetEntryInfo
+        and T.GetDefinitionInfo) then
+        return false
+    end
+    local read = false
+    for key, treeID in pairs(consts) do
+        if type(key) == "string" and type(treeID) == "number" and string.find(key, "^LEGACY_TREE_")
+            and string.find(key, "_ID$") and not string.find(key, "NODE") then
+            local configID = T.GetConfigIDByTreeID(treeID)
+            local nodes = configID and T.GetTreeNodes(treeID)
+            if nodes then
+                read = true
+                for _, nodeID in ipairs(nodes) do
+                    local info = T.GetNodeInfo(configID, nodeID)
+                    if info then fn(NodeName(T, configID, info), info.activeRank, nodeID, key) end
+                end
+            end
+        end
+    end
+    return read
+end
+
+function MS.ReagentEconomy()
+    if (economyDirty or GetTime() >= economyRetryAt) and not InCombatLockdown() then
+        economyDirty = false
+        local found = false
+        local ok, read = pcall(EachLegacyNode, function(name, rank)
+            if name and type(rank) == "number" and not IsSecret(rank) and rank > 0
+                and string.lower(name) == ECONOMY_NAME then
+                found = true
+            end
+        end)
+        economy = found
+        economyRetryAt = (ok and read) and math.huge or (GetTime() + 10)
+    end
+    return economy
+end
+
+-- The tooltip line on a reagent spell's button while the count is left out because of that talent (nil otherwise)
+function MS.ReagentNote(btn)
+    if btn and btn.spellID and btn.msReagent and SDB.db and not SDB.db.matrixNoReagents and MS.ReagentEconomy() then
+        return "Reagent Economy is active."
+    end
+end
+
 -- Re-reads what a button points at when its spell / item / slot changed (or on a
 -- bag, equipment or spellbook event), so the per-tick work stays cheap.
 local function Rebind(btn)
@@ -108,8 +204,9 @@ local function Rebind(btn)
     end
     btn.msSpell, btn.msTarget, btn.msSlot, btn.msGen = btn.spellID, btn.targetName, btn.invSlot, MS.itemGen
     btn.msTint, btn.msUse, btn.msMax = nil, nil, nil
-    btn.msItemID, btn.msStackable = nil, nil
+    btn.msItemID, btn.msStackable, btn.msReagent = nil, nil, nil
     if btn.spellID then
+        btn.msReagent = IsReagentSpell(btn.spellID)
         local has, _, max = ChargeInfo(btn.spellID)
         if has then
             if not IsSecret(max) then btn.msMax = max or 0 end
@@ -233,7 +330,7 @@ local function ApplyCooldown(btn)
 end
 
 -- -------------------------------------------------------------
--- Charge / stack count (bottom right)
+-- Charge / stack / reagent count (bottom right)
 -- -------------------------------------------------------------
 local function ApplyCount(btn)
     local fs = btn.countText
@@ -249,6 +346,14 @@ local function ApplyCount(btn)
                 has, value, valueSecret = true, cur, true
             elseif cur ~= nil then
                 has, value = true, cur
+            end
+        end
+        if not has and btn.msReagent and not SDB.db.matrixNoReagents and not MS.ReagentEconomy() then
+            local n = ReagentCasts(btn.spellID)
+            if IsSecret(n) then
+                has, value, valueSecret = true, n, true
+            elseif type(n) == "number" then
+                has, value = true, n
             end
         end
     elseif btn.msStackable and ItemRef(btn) then
@@ -709,7 +814,7 @@ do
         "SPELL_UPDATE_COOLDOWN", "ACTIONBAR_UPDATE_COOLDOWN", "BAG_UPDATE_COOLDOWN",
         "SPELL_UPDATE_CHARGES", "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW", "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE",
         "BAG_UPDATE_DELAYED", "GET_ITEM_INFO_RECEIVED", "PLAYER_EQUIPMENT_CHANGED", "SPELLS_CHANGED",
-        "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED",
+        "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "TRAIT_CONFIG_UPDATED", "TRAIT_NODE_CHANGED",
     }
     for _, ev in ipairs(events) do pcall(ef.RegisterEvent, ef, ev) end
     ef:SetScript("OnEvent", function(_, event)
@@ -719,6 +824,9 @@ do
         elseif event == "SPELL_ACTIVATION_OVERLAY_GLOW_SHOW" or event == "SPELL_ACTIVATION_OVERLAY_GLOW_HIDE" then
             MS.dirtyProc = true
         elseif event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED" then
+            MS.dirtyAll = true
+        elseif event == "TRAIT_CONFIG_UPDATED" or event == "TRAIT_NODE_CHANGED" then
+            economyDirty = true
             MS.dirtyAll = true
         else
             -- bags, equipment, spellbook: re-read what each button points at
@@ -788,6 +896,47 @@ local function Probe(btn)
         end
     end
     return table.concat(out, ", ")
+end
+
+-- /sps reagents: what the reagent count reads, and the active Legacy talents (so a name that doesn't match
+-- Reagent Economy can be found)
+function MS.ReagentReport(emit)
+    emit = emit or function(t) print("|cFFFFFF00[SpellPad Studio]|r " .. t) end
+    emit("Reagent counts: " .. (SDB.db and SDB.db.matrixNoReagents and "off" or "on")
+        .. ". API: IsConsumableSpell=" .. YN((C_Spell and C_Spell.IsConsumableSpell) or IsConsumableSpell)
+        .. ", GetSpellCastCount=" .. YN((C_Spell and C_Spell.GetSpellCastCount) or GetSpellCastCount)
+        .. ", GetSpellCount=" .. YN(GetSpellCount)
+        .. ", Legacy constants=" .. YN(Constants and Constants.LegacyConsts))
+    if InCombatLockdown() then
+        emit("In combat: the Legacy talents are read out of combat only. Run this again after the fight.")
+    else
+        local n = 0
+        local ok, read = pcall(EachLegacyNode, function(name, rank, nodeID, key)
+            local active = type(rank) == "number" and not IsSecret(rank) and rank > 0
+            if active or (name and string.find(string.lower(name), "reagent", 1, true)) then
+                n = n + 1
+                if n <= 40 then
+                    emit(string.format("Legacy node %s (%s): rank %s%s", tostring(nodeID), tostring(key),
+                        IsSecret(rank) and "secret" or tostring(rank), name and (", '" .. name .. "'") or ", no name"))
+                end
+            end
+        end)
+        emit("Reagent Economy active: " .. YN(MS.ReagentEconomy()) .. ". Legacy trees readable: " .. YN(ok and read)
+            .. (ok and "" or (" (error: " .. tostring(read) .. ")")) .. ". Nodes listed: " .. math.min(n, 40) .. " of " .. n .. ".")
+    end
+    local mat = MatrixFrame()
+    local shown = 0
+    if mat and mat:IsShown() and mat.matrixButtons then
+        for i, btn in ipairs(mat.matrixButtons) do
+            if btn:IsShown() and btn.spellID and btn.msReagent then
+                shown = shown + 1
+                local n = ReagentCasts(btn.spellID)
+                emit(string.format("button %d spell %s: casts=%s, count %s", i, tostring(btn.spellID),
+                    IsSecret(n) and "secret" or tostring(n), (btn.msDiag and btn.msDiag.count) or "-"))
+            end
+        end
+    end
+    if shown == 0 then emit("No shown SpellPad button has a spell that uses reagents (is the SpellPad open?).") end
 end
 
 function MS.Report(emit)

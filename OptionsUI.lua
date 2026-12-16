@@ -533,6 +533,7 @@ local function OptionsBody(win)
                 AddCheck(g, Named("GalleonMopCooldownNumbers"))
                 AddCheck(g, Named("GalleonMopRangeTint"))
                 AddCheck(g, Named("GalleonMopDim"))
+                AddCheck(g, Named("GalleonMopReagentCounts"))
             end },
         }, y0)
         local h2 = Stack(content, 16 + COL_W + GAP, COL_W, {

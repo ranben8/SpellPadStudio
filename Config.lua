@@ -4168,6 +4168,23 @@ function SDB.BuildUI()
             Click()
         end)
         Tip(rng, "Out-of-Range Red", "Tints a SpellPad button red while its spell or item is out of range of your target.")
+
+        -- Reagent counts: on by default, so the stored key is the opposite (nil = on)
+        local reag = NewBox("GalleonMopReagentCounts", "Reagent counts")
+        reag:SetChecked(not SDB.db.matrixNoReagents)
+        reag:SetScript("OnClick", function(self)
+            SDB.db.matrixNoReagents = (not self:GetChecked()) or nil
+            Click()
+            if SDB.MatrixState then SDB.MatrixState.RefreshAll() end
+        end)
+        reag:SetScript("OnEnter", function(self)
+            SDB.Tip.Begin(self, "ANCHOR_RIGHT", "Reagent Counts", "control")
+            SDB.Tip.Line("Shows how many times a spell that uses reagents can be cast.")
+            if SDB.MatrixState and SDB.MatrixState.ReagentEconomy() then
+                SDB.Tip.Hint("Reagent Economy is active.")
+            end
+            SDB.Tip.Done()
+        end)
     end
 
     CreateMatrixCheck("GalleonMopHoverFade", "Fade out when the mouse leaves", "matrixMouseoverFade")

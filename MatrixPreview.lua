@@ -506,6 +506,11 @@ function SDB.PadGameTooltip(btn, macro)
         local c = SDB.Colors.rgb.ORANGE
         GameTooltip:AddLine("Key conflict: replaces default action " .. btn.conflictAction, c[1], c[2], c[3], true)
     end
+    local note = SDB.MatrixState and SDB.MatrixState.ReagentNote(btn)
+    if note then
+        local g = SDB.Colors.rgb.GREY
+        GameTooltip:AddLine(note, g[1], g[2], g[3], true)
+    end
     GameTooltip:Show()
     return true
 end
@@ -850,6 +855,8 @@ function SDB.RefreshMatrixGrid()
                         SDB.Tip.Hint("Runs from its key only. Clicking this button does nothing.") -- a binding can't be run by a click
                     end
                     if nameKind == "auto" then SDB.Tip.Hint("This card's name was auto-applied.") end
+                    local reagentNote = SDB.MatrixState and SDB.MatrixState.ReagentNote(self)
+                    if reagentNote then SDB.Tip.Hint(reagentNote) end
                 else
                     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
                 end

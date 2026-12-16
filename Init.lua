@@ -768,6 +768,8 @@ SDB.OPTION_KEYS = {
     matrixIconMode = true, matrixIconStrength = true,
     -- The main window's tabs (Tabs.lua): "below", "left" or "off"; tabStyle "icons" = icons only
     tabPosition = true, tabStyle = true,
+    -- Reagent counts on spell buttons: on by default, so the stored key is the opposite (nil = on)
+    matrixNoReagents = true,
 }
 
 local OPTIONS_MT = {
@@ -1519,6 +1521,7 @@ end
 local function MatrixReport() return SDB.MatrixState and SDB.MatrixState.Report end
 local WORD_REPORTS = {
     pad = { "SpellPad Report", MatrixReport, true },
+    reagents = { "Reagent Report", function() return SDB.MatrixState and SDB.MatrixState.ReagentReport end, true },
     matrix = { "SpellPad Report", MatrixReport, true },
     drag = { "Drag Report", function() return SDB.DragKeep and SDB.DragKeep.Report end, true },
     pending = { "Pending Changes Report", function() return SDB.Pending and SDB.Pending.Report end, true },
