@@ -40,7 +40,7 @@ SpellPad Studio is a second set of action bars that lives inside the addon.
 
 **The SpellPad (on-screen buttons)**
 - A copy of your macro pad on screen. Set its size and shape to match your device.
-- Icons work like a normal action bar: cooldowns, charges, counts, range and procs.
+- Icons work like a normal action bar: cooldowns, charges, item and reagent counts, range and procs.
 - Click a button to run its macro.
 
 **Bring in what you already have**

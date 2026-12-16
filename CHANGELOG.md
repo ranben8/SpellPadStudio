@@ -1,3 +1,21 @@
+# SpellPad Studio 1.6.7
+
+Reagent counts on SpellPad buttons.
+
+## New
+
+- **Reagent counts.** A SpellPad button whose spell uses reagents shows how many times it can be cast in its bottom right corner, drawn like the count on a stack of items. On a mage, Teleport: Stormwind shows your Rune of Teleportation count. The count is grey at 0. Turn it off with `Reagent counts` in Options > SpellPad > On Each Button (on by default). On WoW Forever, the Reagent Economy legacy talent hides the counts, and the button and option tooltips say `Reagent Economy is active.` The talent is recognized by its English name. `/sps reagents` reports what the count reads.
+
+## Fixes
+
+- A left-click on the minimap button (or the launcher) no longer plays two sounds at once.
+
+## Known issues
+
+- An outfit card points at the outfit's place in your outfit list, so deleting or reordering outfits makes the card put on a different one. The game's own `/outfit` command works the same way.
+- With Num Lock on, Windows lets go of Shift before it sends a numpad digit or the decimal key, so `[mod:shift]` is never true on those keys. Such a card shows an orange note in its key tooltip. Turn Num Lock off, or use Ctrl or Alt, which work either way. The Num Lock card also switches Windows' Num Lock.
+- Importing a string into a numpad profile still warns about the string's own key conflicts, although the import gives every card a numpad key.
+
 # SpellPad Studio 1.6.6
 
 Tabs on the main window, and a setup guide that shows where you are and what you picked.
